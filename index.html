@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>Calificaciones · Colegio Esvert</title>
+<link rel="icon" href="escudo.png">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<div id="app"><p class="cargando">Cargando…</p></div>
+<noscript><p class="cargando">Este sitio necesita JavaScript para funcionar.</p></noscript>
+<script>
+  window.addEventListener('error', function (e) {
+    var c = document.querySelector('.cargando');
+    if (c) c.textContent = 'No se pudo cargar: ' + (e.message || 'error') + '. Revisa que todos los archivos estén subidos en la misma carpeta.';
+  });
+</script>
+<script type="module" src="app.js"></script>
+</body>
+</html>
