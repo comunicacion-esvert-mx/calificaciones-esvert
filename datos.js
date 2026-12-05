@@ -12,7 +12,7 @@ export function guardar() { try { localStorage.setItem(KEY, JSON.stringify(DB));
 export function cargar() {
   let d = null;
   try { d = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch {}
-  DB = d && d.v === 2 ? d : semilla();
+  DB = d && d.v === 3 ? d : semilla();
   guardar();
   try { const u = JSON.parse(sessionStorage.getItem('esvert_calif_user') || 'null'); if (u && DB.usuarios.some((x) => x.id === u.id)) S.user = DB.usuarios.find((x) => x.id === u.id); } catch {}
 }
@@ -83,13 +83,20 @@ export function criterios(aid, p) {
 }
 export function fijarCriterios(aid, p, lista) { DB.crit[aid + '|' + p] = lista.map((c) => ({ id: c.id, n: c.n, p: c.p })); }
 export const claveCal = (aid, p, alid) => `${aid}|${p}|${alid}`;
+// Cada casilla guarda los puntos obtenidos (de 0 hasta el peso del criterio). La suma, de 0 a 100, entre 10 es la calificación.
+export function puntos(aid, p, alid) {
+  const v = DB.cal[claveCal(aid, p, alid)];
+  if (!v) return null;
+  const xs = criterios(aid, p).map((c) => v[c.id]).filter((x) => x != null && x !== '');
+  return xs.length ? Math.round(xs.reduce((a, b) => a + b, 0) * 10) / 10 : null;
+}
 export function calif(aid, p, alid) {
   const cr = criterios(aid, p);
   const v = DB.cal[claveCal(aid, p, alid)];
   if (!cr.length || !v) return null;
   let s = 0;
-  for (const c of cr) { const x = v[c.id]; if (x == null || x === '') return null; s += (x * c.p) / 100; }
-  return r1(s);
+  for (const c of cr) { const x = v[c.id]; if (x == null || x === '') return null; s += x; }
+  return r1(s / 10);
 }
 export const logroDe = (aid, p, alid) => DB.logro[claveCal(aid, p, alid)] || null;
 export function califMateria(aid, alid) {
@@ -153,7 +160,7 @@ function semilla() {
     leyenda: 'Documento de uso interno del plantel. No sustituye los documentos oficiales.', minimo: 6, periodos: 3, nombrePeriodo: 'Trimestre', plantilla: plantilla(), activo: true,
   });
   const DBn = {
-    v: 2,
+    v: 3,
     ciclos: [{ id: 'c26', nombre: '2026-2027', estado: 'activo' }],
     directivos: [],
     config: { institucion: 'Colegio Esvert', logros: ['Requiere apoyo', 'En proceso', 'Logrado', 'Destacado'] },
@@ -204,7 +211,7 @@ function semilla() {
       const m = DBn.materias.find((x) => x.id === a.materiaId);
       for (const al of als) {
         if (m.tipo === 'promedio') {
-          const v = {}; plantilla().forEach((c) => { v[c.id] = Math.round((5 + rnd() * 5) * 10) / 10; });
+          const v = {}; plantilla().forEach((c) => { v[c.id] = Math.round((5 + rnd() * 5) * c.p) / 10; });
           DBn.cal[`${a.id}|1|${al.id}`] = v;
         } else DBn.logro[`${a.id}|1|${al.id}`] = { n: 1 + Math.floor(rnd() * 3), obs: frases[Math.floor(rnd() * 3)] };
       }
@@ -212,7 +219,7 @@ function semilla() {
     DBn.cierre[g.id + '|1'] = true;
     if (nid === 'pri' && grado === 3) {
       const mate = mats.find((a) => DBn.materias.find((x) => x.id === a.materiaId).nombre === 'Matemáticas');
-      als.slice(0, 5).forEach((al) => { const v = {}; plantilla().forEach((c) => { v[c.id] = Math.round((5.5 + rnd() * 4.5) * 10) / 10; }); DBn.cal[`${mate.id}|2|${al.id}`] = v; });
+      als.slice(0, 5).forEach((al) => { const v = {}; plantilla().forEach((c) => { v[c.id] = Math.round((5.5 + rnd() * 4.5) * c.p) / 10; }); DBn.cal[`${mate.id}|2|${al.id}`] = v; });
       als.forEach((al, i) => { DBn.obs[`${g.id}|1|${al.id}`] = frases[i % 4]; });
     }
   }

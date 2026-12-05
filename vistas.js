@@ -3,6 +3,7 @@ import * as D from './datos.js';
 const { S } = D;
 
 const ir = (r) => { location.hash = r; };
+const fp = (x) => (Number.isInteger(x) ? String(x) : Number(x).toFixed(1));
 const sinAcceso = () => vacio('Sin acceso', 'Tu usuario no tiene permiso para ver esta pantalla.', h('a', { class: 'btn', href: '#/' }, 'Ir al inicio'));
 const cab = (titulo, sub, acc) => h('div', { class: 'cab' }, h('div', {}, h('h1', {}, titulo), sub && h('p', { class: 'sub' }, sub)), acc && h('div', { class: 'acc' }, acc));
 
@@ -207,13 +208,13 @@ export function captura(aid) {
     const filas = [];
     const mat = [];
     als.forEach((al, r) => {
-      const fin = h('td', { class: 'fin' }, '');
-      const pinta = () => { const c = D.calif(a.id, p, al.id); fin.textContent = D.fmt(c); fin.className = 'fin ' + (D.bajoMinimo(n.id, c) ? 'bajo' : ''); };
+      const fin = h('td', { class: 'fin' }, ''), suma = h('td', { class: 'suma' }, '');
+      const pinta = () => { const c = D.calif(a.id, p, al.id), s = D.puntos(a.id, p, al.id); fin.textContent = D.fmt(c); fin.className = 'fin ' + (D.bajoMinimo(n.id, c) ? 'bajo' : ''); suma.textContent = s == null ? '—' : fp(s); };
       const v = D.DB.cal[D.claveCal(a.id, p, al.id)] || {};
       const fila = [];
       const tds = cr.map((c, ci) => {
-        const inp = h('input', { class: 'nota-in', type: 'text', inputmode: 'decimal', autocomplete: 'off', maxlength: 4, disabled: !edit, 'aria-label': `${c.n} de ${D.nombreAlumno(al)}`, 'data-c': ci });
-        inp.value = v[c.id] != null ? Number(v[c.id]).toFixed(1) : '';
+        const inp = h('input', { class: 'nota-in', type: 'text', inputmode: 'decimal', autocomplete: 'off', maxlength: 4, disabled: !edit, 'aria-label': `${c.n} de ${D.nombreAlumno(al)}, máximo ${c.p}`, title: `Máximo ${c.p}`, 'data-c': ci });
+        inp.value = v[c.id] != null ? fp(v[c.id]) : '';
         inp.addEventListener('focus', () => inp.select());
         inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); inp.blur(); (mat[r + 1]?.[ci] || inp).focus(); } });
         inp.addEventListener('change', () => {
@@ -222,9 +223,9 @@ export function captura(aid) {
           if (s === '') { if (D.DB.cal[k]) { delete D.DB.cal[k][c.id]; if (!Object.keys(D.DB.cal[k]).length) delete D.DB.cal[k]; } inp.removeAttribute('aria-invalid'); }
           else {
             const x = Number(s);
-            if (!Number.isFinite(x) || x < 0 || x > 10) { inp.setAttribute('aria-invalid', 'true'); toast('Escribe un número de 0 a 10.', 'mal'); inp.focus(); return; }
+            if (!Number.isFinite(x) || x < 0 || x > c.p) { inp.setAttribute('aria-invalid', 'true'); toast(`En ${c.n} escribe de 0 a ${c.p} (lo que vale el criterio).`, 'mal'); inp.focus(); return; }
             inp.removeAttribute('aria-invalid');
-            const y = D.r1(x); inp.value = y.toFixed(1);
+            const y = D.r1(x); inp.value = fp(y);
             (D.DB.cal[k] ||= {})[c.id] = y;
           }
           D.guardar(); pinta(); refAv(); ok();
@@ -233,9 +234,9 @@ export function captura(aid) {
         return h('td', {}, inp);
       });
       mat.push(fila); pinta();
-      filas.push(h('tr', {}, h('td', { class: 'izq' }, `${r + 1}. ${D.nombreAlumno(al)}`), tds, fin));
+      filas.push(h('tr', {}, h('td', { class: 'izq' }, `${r + 1}. ${D.nombreAlumno(al)}`), tds, suma, fin));
     });
-    cuerpo = h('div', { class: 'hoja' }, h('table', { class: 'cap' }, h('thead', {}, h('tr', {}, h('th', {}, 'Alumno'), cr.map((c) => h('th', {}, c.n, h('small', {}, c.p + ' %'))), h('th', {}, 'Calificación'))), h('tbody', {}, filas)));
+    cuerpo = h('div', { class: 'hoja' }, h('table', { class: 'cap' }, h('thead', {}, h('tr', {}, h('th', {}, 'Alumno'), cr.map((c) => h('th', {}, c.n, h('small', {}, 'vale ' + c.p + ' %'))), h('th', {}, 'Suma', h('small', {}, 'de 100')), h('th', {}, 'Calificación', h('small', {}, 'de 0 a 10')))), h('tbody', {}, filas)));
   } else {
     const lg = D.logros();
     const filas = als.map((al, r) => {
@@ -258,6 +259,7 @@ export function captura(aid) {
     !edit && h('div', { class: 'aviso gris' }, D.cerrado(g.id, p) ? 'Periodo cerrado: solo lectura.' : 'Solo lectura: esta materia la captura otro docente.'),
     m.tipo === 'promedio' && h('div', { class: 'pesos' }, h('div', {}, h('b', {}, 'Cómo se calcula: '), cr.map((c) => h('span', { class: 'peso' }, `${c.n} ${c.p} %`))),
       edit && h('button', { class: 'btn sec peq', type: 'button', onclick: () => editarPesos(a, p) }, 'Ajustar pesos')),
+    m.tipo === 'promedio' && h('p', { class: 'sub ayuda-cap' }, 'En cada casilla escribe los puntos que obtuvo el alumno, hasta lo que vale el criterio (por ejemplo, un examen que vale 40 % se captura de 0 a 40). La suma llega a 100 y entre 10 es la calificación.'),
     h('div', { class: 'barra-estado' }, avanceEl, estado),
     als.length ? cuerpo : vacio('Este grupo no tiene alumnos', 'Dirección o Administración deben registrarlos primero.'),
     m.tipo === 'promedio' && h('details', { class: 'hist' }, h('summary', {}, `Historial de cambios (${hist.length})`),
@@ -299,10 +301,18 @@ function editarPesos(a, p) {
   const hay = D.alumnosDe(g.id).some((al) => D.DB.cal[D.claveCal(a.id, p, al.id)]);
   editorLista({
     titulo: `Pesos de ${m.nombre} · ${D.nombrePeriodo(g.nivelId, p)}`, lista: antes,
-    aviso: hay ? 'Ya hay calificaciones capturadas. Si quitas un criterio, se pierden sus notas; si solo cambias el peso, todo se recalcula.' : 'Los pesos deben sumar 100 %.',
+    aviso: hay ? 'Ya hay calificaciones capturadas. Si cambias un peso, los puntos ya capturados se ajustan en la misma proporción (por ejemplo, 32 de 40 pasa a 40 de 50). Si quitas un criterio, se pierden sus puntos.' : 'Los pesos deben sumar 100 %.',
     onGuardar: (lista) => {
-      const ids = new Set(lista.map((c) => c.id));
-      for (const al of D.alumnosDe(g.id, true)) { const k = D.claveCal(a.id, p, al.id); if (D.DB.cal[k]) for (const id of Object.keys(D.DB.cal[k])) if (!ids.has(id)) delete D.DB.cal[k][id]; }
+      const ids = new Set(lista.map((c) => c.id)), pesoAntes = Object.fromEntries(antes.map((c) => [c.id, c.p])), pesoNuevo = Object.fromEntries(lista.map((c) => [c.id, c.p]));
+      for (const al of D.alumnosDe(g.id, true)) {
+        const k = D.claveCal(a.id, p, al.id);
+        if (!D.DB.cal[k]) continue;
+        for (const id of Object.keys(D.DB.cal[k])) {
+          if (!ids.has(id)) { delete D.DB.cal[k][id]; continue; }
+          const antesP = pesoAntes[id], nuevoP = pesoNuevo[id];
+          if (antesP !== nuevoP) D.DB.cal[k][id] = antesP > 0 ? Math.min(nuevoP, D.r1((D.DB.cal[k][id] * nuevoP) / antesP)) : Math.min(nuevoP, D.DB.cal[k][id]);
+        }
+      }
       D.fijarCriterios(a.id, p, lista);
       D.bitacora(a.id + '|' + p, 'Cambió los pesos: ' + lista.map((c) => `${c.n} ${c.p} %`).join(', '));
       D.guardar(); rerender(); toast('Pesos actualizados.');

@@ -52,6 +52,7 @@ En Imprimir → **Lista de asistencia (por mes)**: elige el mes y el año del ci
 ## Reglas principales
 
 - Calificaciones de 0 a 10 con un decimal. Tres periodos por defecto; cada nivel configura su número de periodos.
+- En las materias con promedio, cada casilla se captura en **puntos hasta el valor del criterio** (un examen que vale 40 % se captura de 0 a 40). La suma llega a 100 y entre 10 es la calificación. Si el docente cambia un peso, los puntos ya capturados se ajustan en la misma proporción.
 - Cada materia se evalúa con **promedio** o con **logros y observaciones**. Las de logros no cuentan para el promedio general.
 - Criterios con pesos que suman 100 %: plantilla por nivel, ajustable por docente, con historial de cambios.
 - Al cerrar un periodo se bloquean calificaciones y observaciones; solo Dirección o Administración lo reabren.

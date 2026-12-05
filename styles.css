@@ -289,3 +289,5 @@ dialog.ancha .fila:has(textarea),dialog.ancha .peligro-zona,dialog.ancha .fila.c
 .pagina.asis th.dia{padding:3px 0;min-width:6.2mm}.pagina.asis th.dia span{display:block;font-size:10px}.pagina.asis th.dia small{display:block;font-size:8px;color:#555;font-weight:600}
 .pagina.asis td,.pagina.asis th{padding:2px 3px;font-size:10px}.pagina.asis table.lb td{height:7.2mm}
 @media print{.pagina.land.flujo{height:auto;min-height:210mm;overflow:visible}}
+
+.ayuda-cap{margin:0 0 8px;max-width:760px}.suma{color:var(--gris);font-weight:600}
