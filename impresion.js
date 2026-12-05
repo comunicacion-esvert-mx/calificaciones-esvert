@@ -82,7 +82,7 @@ export function imprimir(gid) {
   const n = D.nivel(g.nivelId);
   S.nivel = n.id;
   if (O.gid !== gid) Object.assign(O, { gid, alumno: '', tipo: D.puedeBoleta(g) ? 'boletas' : 'asistencia' });
-  if (O.mes == null) {
+  if (O.mes == null || !D.cicloNombre().split('-').map(Number).includes(O.anio)) {
     const hoy = new Date(), [a1, a2] = D.cicloNombre().split('-').map(Number);
     O.anio = [a1, a2].includes(hoy.getFullYear()) ? hoy.getFullYear() : a1;
     O.mes = O.anio === hoy.getFullYear() ? hoy.getMonth() : 7;
