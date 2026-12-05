@@ -1,7 +1,7 @@
 // Datos, reglas de negocio y permisos (modo demostración: se guarda en este navegador).
 const KEY = 'esvert_calif_v1';
 export let DB = null;
-export const S = { user: null, nivel: null, p: 1, tab: 'materias', buscar: '', grupoF: '', estadoF: 'activo' };
+export const S = { user: null, ciclo: null, nivel: null, p: 1, tab: 'materias', buscar: '', grupoF: '', estadoF: 'activo' };
 
 export const uid = (p) => p + Math.random().toString(36).slice(2, 8) + Date.now().toString(36).slice(-4);
 export const r1 = (x) => Math.round(x * 10 + 1e-9) / 10;
@@ -12,15 +12,23 @@ export function guardar() { try { localStorage.setItem(KEY, JSON.stringify(DB));
 export function cargar() {
   let d = null;
   try { d = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch {}
-  DB = d && d.v === 1 ? d : semilla();
+  DB = d && d.v === 2 ? d : semilla();
   guardar();
   try { const u = JSON.parse(sessionStorage.getItem('esvert_calif_user') || 'null'); if (u && DB.usuarios.some((x) => x.id === u.id)) S.user = DB.usuarios.find((x) => x.id === u.id); } catch {}
 }
-export function reiniciar() { DB = semilla(); guardar(); S.user = null; S.nivel = null; sessionStorage.removeItem('esvert_calif_user'); }
+export function reiniciar() { DB = semilla(); guardar(); S.user = null; S.nivel = null; S.ciclo = null; sessionStorage.removeItem('esvert_calif_user'); }
 export function entrar(id) { S.user = DB.usuarios.find((x) => x.id === id); sessionStorage.setItem('esvert_calif_user', JSON.stringify({ id })); S.nivel = null; }
 export function salir() { S.user = null; sessionStorage.removeItem('esvert_calif_user'); }
 
 // ---------- consultas
+export const ciclo = (id) => DB.ciclos.find((x) => x.id === id);
+export const cicloActivo = () => DB.ciclos.find((x) => x.estado === 'activo');
+export const cicloVista = () => (S.user?.rol === 'docente' ? cicloActivo() : ciclo(S.ciclo)) || cicloActivo() || DB.ciclos[0];
+export const cicloNombre = () => cicloVista()?.nombre || '';
+export const cicloEditable = () => cicloVista()?.estado !== 'cerrado';
+export const grupoEditable = (g) => ciclo(g.cicloId)?.estado !== 'cerrado';
+export const directivo = (id) => DB.directivos.find((x) => x.id === id);
+export const directorDe = (nid) => directivo(nivel(nid)?.directorId);
 export const nivel = (id) => DB.niveles.find((x) => x.id === id);
 export const grupo = (id) => DB.grupos.find((x) => x.id === id);
 export const materia = (id) => DB.materias.find((x) => x.id === id);
@@ -34,7 +42,7 @@ export const tituloDoc = (d) => (d ? `${d.titulo ? d.titulo + ' ' : ''}${d.nombr
 const cmp = (a, b) => String(a).localeCompare(String(b), 'es');
 export const alumnosDe = (gid, baja = false) => DB.alumnos.filter((a) => a.grupoId === gid && (baja || a.estado === 'activo')).sort((a, b) => cmp(nombreAlumno(a), nombreAlumno(b)));
 export const asigsDe = (gid) => DB.asig.filter((x) => x.grupoId === gid).sort((a, b) => (materia(a.materiaId)?.orden ?? 0) - (materia(b.materiaId)?.orden ?? 0));
-export const gruposDeNivel = (nid) => DB.grupos.filter((g) => g.nivelId === nid).sort((a, b) => a.grado - b.grado || cmp(a.letra, b.letra));
+export const gruposDeNivel = (nid, cid) => DB.grupos.filter((g) => g.nivelId === nid && g.cicloId === (cid || cicloVista().id)).sort((a, b) => a.grado - b.grado || cmp(a.letra, b.letra));
 export const materiasDe = (nid, grado) => DB.materias.filter((m) => m.nivelId === nid && m.grado === grado).sort((a, b) => a.orden - b.orden);
 export const periodos = (nid) => rango(nivel(nid).periodos);
 export const nombrePeriodo = (nid, p) => `${p}.º ${nivel(nid).nombrePeriodo.toLowerCase()}`;
@@ -44,15 +52,20 @@ export const logros = () => DB.config.logros;
 export const esAdmin = () => S.user?.rol === 'admin';
 export const esDir = () => S.user?.rol === 'direccion';
 export const esDoc = () => S.user?.rol === 'docente';
+export const esControl = () => S.user?.rol === 'control';
 export const gestiona = (nid) => esAdmin() || (esDir() && S.user.nivelIds.includes(nid));
+export const ve = (nid) => esAdmin() || esControl() || (esDir() && S.user.nivelIds.includes(nid));
+export const registra = (nid) => gestiona(nid) || esControl();
+export const editaAlumnos = (nid) => registra(nid) && cicloEditable();
 export const esTitular = (g) => esDoc() && g.titularId === S.user.docenteId;
-export const gruposVisibles = () => DB.grupos.filter((g) => gestiona(g.nivelId) || (esDoc() && (g.titularId === S.user.docenteId || DB.asig.some((a) => a.grupoId === g.id && a.docenteId === S.user.docenteId))));
-export const nivelesVisibles = () => DB.niveles.filter((n) => n.activo && (gestiona(n.id) || (esDoc() && gruposVisibles().some((g) => g.nivelId === n.id))));
+export const gruposVisibles = () => DB.grupos.filter((g) => g.cicloId === cicloVista().id && (ve(g.nivelId) || (esDoc() && (g.titularId === S.user.docenteId || DB.asig.some((a) => a.grupoId === g.id && a.docenteId === S.user.docenteId)))));
+export const nivelesVisibles = () => DB.niveles.filter((n) => n.activo && (ve(n.id) || (esDoc() && gruposVisibles().some((g) => g.nivelId === n.id))));
 export const cerrado = (gid, p) => !!DB.cierre[gid + '|' + p];
-export const puedeCapturar = (a, p) => { const g = grupo(a.grupoId); return !cerrado(g.id, p) && (gestiona(g.nivelId) || (esDoc() && a.docenteId === S.user.docenteId)); };
-export const puedeObs = (g, p) => !cerrado(g.id, p) && (gestiona(g.nivelId) || esTitular(g));
-export const puedeBoleta = (g) => gestiona(g.nivelId) || esTitular(g);
-export const verTodasMaterias = (g) => gestiona(g.nivelId) || esTitular(g);
+export const edita = (nid) => gestiona(nid) && cicloEditable();
+export const puedeCapturar = (a, p) => { const g = grupo(a.grupoId); return grupoEditable(g) && !cerrado(g.id, p) && (gestiona(g.nivelId) || (esDoc() && a.docenteId === S.user.docenteId)); };
+export const puedeObs = (g, p) => grupoEditable(g) && !cerrado(g.id, p) && (gestiona(g.nivelId) || esTitular(g));
+export const puedeBoleta = (g) => ve(g.nivelId) || esTitular(g);
+export const verTodasMaterias = (g) => ve(g.nivelId) || esTitular(g);
 export const asigsVisibles = (g) => asigsDe(g.id).filter((a) => verTodasMaterias(g) || a.docenteId === S.user.docenteId);
 
 // ---------- historial
@@ -108,11 +121,14 @@ export const alumnoTieneCal = (alid) => [...Object.keys(DB.cal), ...Object.keys(
 export const asigTieneCal = (aid) => [...Object.keys(DB.cal), ...Object.keys(DB.logro)].some((k) => k.startsWith(aid + '|'));
 export const materiaTieneCal = (mid) => DB.asig.filter((a) => a.materiaId === mid).some((a) => asigTieneCal(a.id));
 export const obsGeneral = (gid, p, alid) => DB.obs[`${gid}|${p}|${alid}`] || '';
+export const inscripcionEn = (pid, cid) => DB.alumnos.find((a) => a.personaId === pid && grupo(a.grupoId)?.cicloId === cid);
+export const historialAlumno = (pid) => DB.alumnos.filter((a) => a.personaId === pid).sort((a, b) => cmp(ciclo(grupo(a.grupoId)?.cicloId)?.nombre, ciclo(grupo(b.grupoId)?.cicloId)?.nombre));
+export const hoy = () => new Date().toISOString().slice(0, 10);
 export function bajoMinimo(nid, x) { return x != null && x < nivel(nid).minimo; }
 
 // ---------- altas y bajas
-export function crearGrupo(nid, grado, letra, titularId) {
-  const g = { id: uid('g'), nivelId: nid, grado, letra, titularId: titularId || null };
+export function crearGrupo(nid, grado, letra, titularId, cid) {
+  const g = { id: uid('g'), cicloId: cid || cicloVista().id, nivelId: nid, grado, letra, titularId: titularId || null };
   DB.grupos.push(g);
   for (const m of materiasDe(nid, grado)) DB.asig.push({ id: uid('a'), grupoId: g.id, materiaId: m.id, docenteId: null });
   return g;
@@ -131,18 +147,20 @@ function semilla() {
   let sd = 7;
   const rnd = () => { sd |= 0; sd = (sd + 0x6d2b79f5) | 0; let t = Math.imul(sd ^ (sd >>> 15), 1 | sd); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
   const plantilla = () => [{ id: 'c1', n: 'Exámenes', p: 40 }, { id: 'c2', n: 'Tareas', p: 20 }, { id: 'c3', n: 'Participación', p: 20 }, { id: 'c4', n: 'Proyecto', p: 20 }];
-  const niv = (id, nombre, grados, color, cct, dir) => ({
-    id, nombre, grados, color, cct, rvoe: '', turno: 'Matutino', modalidad: 'Escolarizada', zona: '', director: dir, cargoDir: 'Dirección de ' + nombre,
+  const niv = (id, nombre, grados, color, cct, dirId) => ({
+    id, nombre, grados, color, cct, rvoe: '', turno: 'Matutino', modalidad: 'Escolarizada', zona: '', directorId: dirId, cargoDir: 'Dirección de ' + nombre,
     cargoTit: id === 'pre' ? 'Educadora titular' : 'Docente titular', domicilio: '', telefono: '', correo: '',
     leyenda: 'Documento de uso interno del plantel. No sustituye los documentos oficiales.', minimo: 6, periodos: 3, nombrePeriodo: 'Trimestre', plantilla: plantilla(), activo: true,
   });
   const DBn = {
-    v: 1,
-    config: { ciclo: '2026-2027', institucion: 'Colegio Esvert', logros: ['Requiere apoyo', 'En proceso', 'Logrado', 'Destacado'] },
+    v: 2,
+    ciclos: [{ id: 'c26', nombre: '2026-2027', estado: 'activo' }],
+    directivos: [],
+    config: { institucion: 'Colegio Esvert', logros: ['Requiere apoyo', 'En proceso', 'Logrado', 'Destacado'] },
     niveles: [
-      niv('pre', 'Preescolar', 3, '#D9A441', 'CCT por registrar', 'Mtra. Carmen Rivas'),
-      niv('pri', 'Primaria', 6, '#1FB594', 'CCT por registrar', 'Mtra. Elena Ortega'),
-      niv('sec', 'Secundaria', 3, '#28A9D6', 'CCT por registrar', 'Mtro. Jorge Salinas'),
+      niv('pre', 'Preescolar', 3, '#D9A441', 'CCT por registrar', 'v1'),
+      niv('pri', 'Primaria', 6, '#1FB594', 'CCT por registrar', 'v2'),
+      niv('sec', 'Secundaria', 3, '#28A9D6', 'CCT por registrar', 'v3'),
     ],
     materias: [], grupos: [], docentes: [], asig: [], alumnos: [], crit: {}, cal: {}, logro: {}, obs: {}, cierre: {}, hist: [], usuarios: [],
   };
@@ -164,7 +182,9 @@ function semilla() {
     if (g === 1) mat('sec', g, 'Geografía', 'promedio');
     mat('sec', g, 'Artes', 'logros'); mat('sec', g, 'Educación física', 'logros');
   }
-  const doc = (id, titulo, nombres, apellidos) => { DBn.docentes.push({ id, titulo, nombres, apellidos, correo: '', telefono: '', activo: true }); return id; };
+  const dir = (id, titulo, nombres, apellidos, puesto) => DBn.directivos.push({ id, titulo, nombres, apellidos, puesto, correo: '', telefono: '', domicilio: '', fechaNac: '', curp: '', cedula: '', fechaIngreso: '', activo: true });
+  dir('v1', 'Mtra.', 'Carmen', 'Rivas Luna', 'Dirección de Preescolar'); dir('v2', 'Mtra.', 'Elena', 'Ortega Mora', 'Dirección de Primaria'); dir('v3', 'Mtro.', 'Jorge', 'Salinas Cruz', 'Dirección de Secundaria');
+  const doc = (id, titulo, nombres, apellidos) => { DBn.docentes.push({ id, titulo, nombres, apellidos, correo: '', telefono: '', domicilio: '', fechaNac: '', curp: '', cedula: '', fechaIngreso: '', activo: true }); return id; };
   const dAna = doc('d1', 'Mtra.', 'Ana', 'Torres Gil'), dLuis = doc('d2', 'Prof.', 'Luis', 'Navarro Paz');
   const dLau = doc('d3', 'Mtra.', 'Laura', 'Mendoza Ríos'), dRosa = doc('d4', 'Mtra.', 'Rosa', 'Vidal Soto'), dIvan = doc('d5', 'Prof.', 'Iván', 'Soto Lara');
   const dDan = doc('d6', 'Prof.', 'Daniel', 'Cruz Vega'), dMar = doc('d7', 'Mtra.', 'Marta', 'Ibarra Ruiz');
@@ -177,7 +197,7 @@ function semilla() {
     const mats = DBn.asig.filter((a) => a.grupoId === g.id);
     mats.forEach((a, i) => { a.docenteId = i < 5 && (nid !== 'pre' || i < 2) ? tit : esp; });
     for (let i = 0; i < 8; i++) {
-      DBn.alumnos.push({ id: uid('l'), nombres: noms[i + (grado % 3)], apellidos: aps[(i * 2 + grado) % 12], curp: '', fechaNac: '', tutor: 'Familia ' + aps[(i * 2 + grado) % 12].split(' ')[0], telefono: '', correo: '', grupoId: g.id, estado: 'activo', motivoBaja: '' });
+      DBn.alumnos.push({ id: uid('l'), personaId: uid('p'), fechaBaja: '', liberado: false, nombres: noms[i + (grado % 3)], apellidos: aps[(i * 2 + grado) % 12], curp: '', fechaNac: '', tutor: 'Familia ' + aps[(i * 2 + grado) % 12].split(' ')[0], telefono: '', correo: '', grupoId: g.id, estado: 'activo', motivoBaja: '' });
     }
     const als = DBn.alumnos.filter((a) => a.grupoId === g.id);
     for (const a of mats) {
@@ -200,11 +220,12 @@ function semilla() {
     { id: 'u1', rol: 'admin', nombre: 'Administración' },
     { id: 'u2', rol: 'direccion', nombre: 'Dirección de Primaria', nivelIds: ['pri'] },
     { id: 'u3', rol: 'docente', nombre: 'Mtra. Rosa Vidal Soto', docenteId: dRosa },
+    { id: 'u4', rol: 'control', nombre: 'Control escolar' },
   ];
   return DBn;
 }
 function crearGrupoSeed(D, nid, grado, letra, tit) {
-  const g = { id: uid('g'), nivelId: nid, grado, letra, titularId: tit };
+  const g = { id: uid('g'), cicloId: 'c26', nivelId: nid, grado, letra, titularId: tit };
   D.grupos.push(g);
   D.materias.filter((m) => m.nivelId === nid && m.grado === grado).sort((a, b) => a.orden - b.orden).forEach((m) => D.asig.push({ id: uid('a'), grupoId: g.id, materiaId: m.id, docenteId: null }));
   return g;

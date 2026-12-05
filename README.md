@@ -13,6 +13,8 @@ Sistema interno de calificaciones: niveles, grupos, materias, docentes, alumnos,
 - datos.js
 - vistas.js
 - impresion.js
+- ciclos.js
+- fichas.js
 - escudo.png
 - Montserrat.ttf
 - OFL.txt (licencia de la tipografía)
@@ -29,6 +31,23 @@ Sistema interno de calificaciones: niveles, grupos, materias, docentes, alumnos,
 - **Administración:** ve y administra todo.
 - **Dirección de Primaria:** registra alumnos, cierra periodos, imprime boletas de su nivel y edita la ficha de su nivel.
 - **Docente titular:** captura solo sus materias, escribe observaciones de su grupo e imprime listas.
+- **Control escolar** (todos los niveles, también los que se agreguen después): registra, edita y da de baja alumnos, inscribe a los liberados por Dirección, imprime boletas, listas y fichas, y consulta informes. No captura calificaciones, no libera alumnos, no cierra periodos y no toca el catálogo.
+
+## Ciclos y reinscripción
+
+- Cada ciclo escolar guarda sus grupos, inscripciones, calificaciones, pesos, observaciones y cierres. Los ciclos cerrados se pueden consultar e imprimir, no editar.
+- Administración abre el ciclo nuevo (**Reinscripción → Abrir ciclo nuevo**). Los grupos del ciclo nuevo se crean desde cero.
+- Dirección usa el botón **Liberar** en cada alumno que continúa y lo **inscribe** en el grado y grupo que le toque, sea cual sea. Los alumnos en baja no aparecen.
+- Administración **activa** el ciclo nuevo; el anterior pasa a cerrado.
+
+## Lista de asistencia
+
+En Imprimir → **Lista de asistencia (por mes)**: elige el mes y el año del ciclo y sale una hoja horizontal con una columna por día hábil (lunes a viernes), nombres del grupo y columna de faltas.
+
+## Fichas e informes
+
+- Fichas imprimibles: nivel, grado, alumno (con historial de inscripciones y bajas), docente y dirección (datos personales, grupos y materias asignadas, si es titular).
+- Informes: inscripción, bajas, aprovechamiento, avance de captura, resultados finales. Se imprimen o se descargan para hoja de cálculo (CSV).
 
 ## Reglas principales
 

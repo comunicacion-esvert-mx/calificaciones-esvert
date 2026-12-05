@@ -20,6 +20,7 @@ export function login(entrarFn) {
     ['u1', 'Administración', 'Ve y administra todo el colegio.'],
     ['u2', 'Dirección de Primaria', 'Registra alumnos, cierra periodos e imprime boletas de su nivel.'],
     ['u3', 'Docente titular', 'Captura sus materias y escribe observaciones de su grupo.'],
+    ['u4', 'Control escolar', 'Atiende todos los niveles: registra e inscribe alumnos, imprime boletas y fichas, consulta informes. No captura calificaciones.'],
   ];
   return h('div', { class: 'login' },
     h('img', { src: 'escudo.png', alt: 'Escudo del Colegio Esvert', class: 'login-escudo' }),
@@ -36,7 +37,7 @@ export function inicio() {
   const gs = D.gruposDeNivel(n.id).filter((g) => D.gruposVisibles().includes(g));
   const nal = gs.reduce((s, g) => s + D.alumnosDe(g.id).length, 0);
   const sub = `${gs.length} ${gs.length === 1 ? 'grupo' : 'grupos'} · ${nal} alumnos` + (n.cct ? ` · ${n.cct}` : '');
-  const nuevo = D.gestiona(n.id) && h('button', { class: 'btn', type: 'button', onclick: () => formGrupo(n) }, '+ Nuevo grupo');
+  const nuevo = D.edita(n.id) && h('button', { class: 'btn', type: 'button', onclick: () => formGrupo(n) }, '+ Nuevo grupo');
   const cards = gs.map((g) => {
     const t = D.nivel(g.nivelId), pr = D.promGrupo(g.id, S.p), av = D.avanceGrupo(g.id, S.p), c = D.cerrado(g.id, S.p);
     return h('a', { class: 'grupo', href: '#/grupo/' + g.id },
@@ -46,7 +47,7 @@ export function inicio() {
       h('div', { class: 'barra', role: 'img', 'aria-label': `Captura ${av} por ciento` }, h('i', { style: { width: av + '%' } })),
       h('footer', {}, h('span', {}, D.alumnosDe(g.id).length + ' alumnos'), h('span', { class: 'ab' }, av >= 100 ? 'Captura completa' : `Captura ${av} %`)));
   });
-  return h('div', {}, cab(n.nombre, sub, [chipsPeriodo(n.id), nuevo]),
+  return h('div', {}, cab(n.nombre, sub, [chipsPeriodo(n.id), D.ve(n.id) && h('a', { class: 'btn sec', href: '#/ficha/nivel/' + n.id }, 'Ficha del nivel'), nuevo]),
     cards.length ? h('section', { class: 'grupos', 'aria-label': 'Grupos' }, cards) : vacio('Aún no hay grupos', D.gestiona(n.id) ? 'Crea el primer grupo de este nivel.' : 'Todavía no tienes grupos asignados en este nivel.', nuevo || null));
 }
 
@@ -62,7 +63,7 @@ function formGrupo(n, g) {
     ],
     onOk: (v) => {
       const grado = Number(v.grado), letra = v.letra.toUpperCase();
-      if (D.DB.grupos.some((x) => x.nivelId === n.id && x.grado === grado && x.letra === letra && x !== g)) return `Ya existe el grupo ${grado}.º ${letra}.`;
+      if (D.DB.grupos.some((x) => x.nivelId === n.id && x.cicloId === D.cicloVista().id && x.grado === grado && x.letra === letra && x !== g)) return `Ya existe el grupo ${grado}.º ${letra}.`;
       if (g) { g.letra = letra; g.titularId = v.titularId || null; } else D.crearGrupo(n.id, grado, letra, v.titularId);
       D.guardar(); rerender(); toast(g ? 'Grupo actualizado.' : 'Grupo creado.');
     },
@@ -80,8 +81,8 @@ export function vistaGrupo(gid) {
     .filter(([k]) => D.verTodasMaterias(g) || k === 'materias' || k === 'alumnos');
   if (!tabs.some(([k]) => k === S.tab)) S.tab = 'materias';
   const acc = [chipsPeriodo(n.id, g.id)];
-  if (D.puedeBoleta(g) || D.gestiona(n.id)) acc.push(h('a', { class: 'btn sec', href: '#/imprimir/' + g.id }, 'Imprimir'));
-  if (D.gestiona(n.id)) {
+  if (D.puedeBoleta(g)) acc.push(h('a', { class: 'btn sec', href: '#/imprimir/' + g.id }, 'Imprimir'));
+  if (D.edita(n.id)) {
     acc.push(h('button', { class: 'btn ' + (cerr ? 'sec' : ''), type: 'button', onclick: () => cambiarCierre(g, !cerr) }, cerr ? 'Reabrir periodo' : 'Cerrar periodo'));
     acc.push(h('button', { class: 'btn sec', type: 'button', onclick: () => formGrupo(n, g) }, 'Editar'));
   }
@@ -117,7 +118,7 @@ function pMaterias(g, n) {
       h('div', { class: 'mat-d' }, D.tituloDoc(D.docente(a.docenteId))),
       h('div', { class: 'mat-a' }, h('div', { class: 'barra' }, h('i', { style: { width: (t ? (ok / t) * 100 : 0) + '%' } })), h('small', {}, `${ok} de ${t} alumnos`)),
       h('div', { class: 'mat-b' },
-        D.gestiona(n.id) && h('button', { class: 'btn sec peq', type: 'button', onclick: () => asignarDocente(a) }, 'Docente'),
+        D.edita(n.id) && h('button', { class: 'btn sec peq', type: 'button', onclick: () => asignarDocente(a) }, 'Docente'),
         h('a', { class: 'btn peq' + (D.puedeCapturar(a, S.p) ? '' : ' sec'), href: '#/captura/' + a.id }, D.puedeCapturar(a, S.p) ? 'Capturar' : 'Ver')));
   });
   return filas.length ? h('div', { class: 'mats' }, filas) : vacio('Este grado todavía no tiene materias', D.gestiona(n.id) ? 'Agrégalas en Catálogo y aparecerán aquí.' : '', D.gestiona(n.id) ? h('a', { class: 'btn', href: '#/catalogo' }, 'Ir a Catálogo') : null);
@@ -133,15 +134,15 @@ function asignarDocente(a) {
 
 function pAlumnos(g, n) {
   const als = D.alumnosDe(g.id, true);
-  const nuevo = D.gestiona(n.id) && h('button', { class: 'btn', type: 'button', onclick: () => formAlumno(null, g.id) }, '+ Registrar alumno');
-  if (!als.length) return vacio('Este grupo no tiene alumnos', D.gestiona(n.id) ? 'Registra al primero con el formulario.' : '', nuevo || null);
+  const nuevo = D.editaAlumnos(n.id) && h('button', { class: 'btn', type: 'button', onclick: () => formAlumno(null, g.id) }, '+ Registrar alumno');
+  if (!als.length) return vacio('Este grupo no tiene alumnos', D.registra(n.id) ? 'Registra al primero con el formulario.' : '', nuevo || null);
   let i = 0;
   return h('div', {}, nuevo && h('div', { class: 'barra-acc' }, nuevo),
-    h('div', { class: 'hoja' }, h('table', { class: 'tc' }, h('thead', {}, h('tr', {}, h('th', {}, 'No.'), h('th', {}, 'Alumno'), D.gestiona(n.id) && h('th', {}, 'Tutor'), D.gestiona(n.id) && h('th', {}, ''))),
+    h('div', { class: 'hoja' }, h('table', { class: 'tc' }, h('thead', {}, h('tr', {}, h('th', {}, 'No.'), h('th', {}, 'Alumno'), D.ve(n.id) && h('th', {}, 'Tutor'), D.ve(n.id) && h('th', {}, ''))),
       h('tbody', {}, als.map((a) => h('tr', { class: a.estado === 'baja' ? 'baja' : '' },
         h('td', { 'data-l': 'No.' }, a.estado === 'baja' ? '—' : ++i), h('td', { 'data-l': 'Alumno', class: 'izq' }, D.nombreAlumno(a), a.estado === 'baja' && chip('Baja', 'gris')),
-        D.gestiona(n.id) && h('td', { 'data-l': 'Tutor', class: 'izq' }, a.tutor || '—'),
-        D.gestiona(n.id) && h('td', { class: 'der' }, h('button', { class: 'btn sec peq', type: 'button', onclick: () => formAlumno(a) }, 'Editar'))))))));
+        D.ve(n.id) && h('td', { 'data-l': 'Tutor', class: 'izq' }, a.tutor || '—'),
+        D.ve(n.id) && h('td', { class: 'der' }, D.editaAlumnos(n.id) && h('button', { class: 'btn sec peq', type: 'button', onclick: () => formAlumno(a) }, 'Editar'), ' ', h('a', { class: 'btn sec peq', href: '#/ficha/alumno/' + a.id }, 'Ficha'))))))));
 }
 
 function pConcentrado(g, n) {
@@ -311,7 +312,7 @@ function editarPesos(a, p) {
 
 // ---------------------------------------------------------------- Alumnos
 export function formAlumno(a, gid) {
-  const gs = D.DB.grupos.filter((g) => D.gestiona(g.nivelId) && D.nivel(g.nivelId).activo).sort((x, y) => x.nivelId.localeCompare(y.nivelId) || x.grado - y.grado || x.letra.localeCompare(y.letra));
+  const gs = D.DB.grupos.filter((g) => g.cicloId === D.cicloVista().id && D.editaAlumnos(g.nivelId) && D.nivel(g.nivelId).activo).sort((x, y) => x.nivelId.localeCompare(y.nivelId) || x.grado - y.grado || x.letra.localeCompare(y.letra));
   if (!gs.length) { toast('Primero crea un grupo.', 'mal'); return; }
   abrirForm({
     titulo: a ? 'Editar alumno' : 'Registrar alumno', ancho: 'ancha', guardar: a ? 'Guardar cambios' : 'Registrar',
@@ -328,13 +329,16 @@ export function formAlumno(a, gid) {
     ],
     onOk: (v) => {
       v.curp = v.curp.toUpperCase();
+      const pers = { nombres: v.nombres, apellidos: v.apellidos, curp: v.curp, fechaNac: v.fechaNac, tutor: v.tutor, telefono: v.telefono, correo: v.correo };
       if (a) {
         if (a.grupoId !== v.grupoId && D.alumnoTieneCal(a.id)) return 'Tiene calificaciones en su grupo actual; no se puede cambiar de grupo.';
-        Object.assign(a, v);
-      } else D.DB.alumnos.push({ id: D.uid('l'), ...v, estado: 'activo', motivoBaja: '' });
+        a.grupoId = v.grupoId;
+        for (const x of D.DB.alumnos) if (x.personaId === a.personaId) Object.assign(x, pers);
+      } else D.DB.alumnos.push({ id: D.uid('l'), personaId: D.uid('p'), ...pers, grupoId: v.grupoId, estado: 'activo', motivoBaja: '', fechaBaja: '', liberado: false });
       D.guardar(); rerender(); toast(a ? 'Alumno actualizado.' : 'Alumno registrado.');
     },
     extra: a && h('div', { class: 'peligro-zona' },
+      h('a', { class: 'btn sec', href: '#/ficha/alumno/' + a.id }, 'Imprimir ficha'),
       a.estado === 'activo'
         ? h('button', { class: 'btn sec', type: 'button', onclick: () => { document.querySelector('dialog.dlg')?.querySelector('.x')?.click(); darBaja(a); } }, 'Dar de baja')
         : h('button', { class: 'btn sec', type: 'button', onclick: () => { document.querySelector('dialog.dlg')?.querySelector('.x')?.click(); reactivar(a); } }, 'Reactivar'),
@@ -345,10 +349,10 @@ function darBaja(a) {
   abrirForm({
     titulo: 'Dar de baja a ' + D.nombreAlumno(a), guardar: 'Dar de baja',
     campos: [{ k: 'motivo', t: 'select', l: 'Motivo', req: true, opts: [['Cambio de escuela', 'Cambio de escuela'], ['Baja voluntaria', 'Baja voluntaria'], ['Otro', 'Otro']] }, { k: 'nota', t: 'text', l: 'Nota (opcional)', max: 120 }],
-    onOk: (v) => { a.estado = 'baja'; a.motivoBaja = v.motivo + (v.nota ? ': ' + v.nota : ''); D.bitacora(a.grupoId, `Baja de ${D.nombreAlumno(a)} (${a.motivoBaja})`); D.guardar(); rerender(); toast('Alumno dado de baja. Sus calificaciones se conservan.'); },
+    onOk: (v) => { a.estado = 'baja'; a.fechaBaja = D.hoy(); a.motivoBaja = v.motivo + (v.nota ? ': ' + v.nota : ''); D.bitacora(a.grupoId, `Baja de ${D.nombreAlumno(a)} (${a.motivoBaja})`); D.guardar(); rerender(); toast('Alumno dado de baja. Sus calificaciones se conservan.'); },
   });
 }
-function reactivar(a) { a.estado = 'activo'; a.motivoBaja = ''; D.bitacora(a.grupoId, `Reactivó a ${D.nombreAlumno(a)}`); D.guardar(); rerender(); toast('Alumno reactivado.'); }
+function reactivar(a) { a.estado = 'activo'; a.motivoBaja = ''; a.fechaBaja = ''; D.bitacora(a.grupoId, `Reactivó a ${D.nombreAlumno(a)}`); D.guardar(); rerender(); toast('Alumno reactivado.'); }
 async function eliminarAlumno(a) {
   if (D.alumnoTieneCal(a.id)) { toast('Tiene calificaciones: solo puede darse de baja.', 'mal'); return; }
   const ok = await confirmar({ titulo: 'Eliminar definitivamente', texto: `Se borrará a ${D.nombreAlumno(a)} del sistema. No se puede deshacer.`, ok: 'Eliminar', peligro: true });
@@ -361,7 +365,7 @@ export function alumnos() {
   if (!n) return vacio('Todavía no hay niveles');
   const gs = D.gruposDeNivel(n.id).filter((g) => D.gruposVisibles().includes(g));
   if (S.grupoF && !gs.some((g) => g.id === S.grupoF)) S.grupoF = '';
-  const gestiona = D.gestiona(n.id);
+  const gestiona = D.ve(n.id);
   const q = S.buscar.trim().toLowerCase();
   let lista = D.DB.alumnos.filter((a) => gs.some((g) => g.id === a.grupoId) && (!S.grupoF || a.grupoId === S.grupoF) && (S.estadoF === 'todos' || a.estado === S.estadoF) && (!q || (D.nombreAlumno(a) + ' ' + a.tutor).toLowerCase().includes(q)));
   lista.sort((a, b) => D.grupo(a.grupoId).grado - D.grupo(b.grupoId).grado || D.grupo(a.grupoId).letra.localeCompare(D.grupo(b.grupoId).letra) || D.nombreAlumno(a).localeCompare(D.nombreAlumno(b), 'es'));
@@ -371,59 +375,78 @@ export function alumnos() {
   selG.value = S.grupoF; selG.addEventListener('change', () => { S.grupoF = selG.value; rerender(); });
   const selE = h('select', { 'aria-label': 'Estado' }, [['activo', 'Activos'], ['baja', 'En baja'], ['todos', 'Todos']].map(([v, t]) => h('option', { value: v }, t)));
   selE.value = S.estadoF; selE.addEventListener('change', () => { S.estadoF = selE.value; rerender(); });
-  return h('div', {}, cab('Alumnos de ' + n.nombre, `${lista.length} ${lista.length === 1 ? 'resultado' : 'resultados'}`, gestiona ? h('button', { class: 'btn', type: 'button', onclick: () => formAlumno(null) }, '+ Registrar alumno') : null),
+  return h('div', {}, cab('Alumnos de ' + n.nombre, `${lista.length} ${lista.length === 1 ? 'resultado' : 'resultados'}`, D.editaAlumnos(n.id) ? h('button', { class: 'btn', type: 'button', onclick: () => formAlumno(null) }, '+ Registrar alumno') : null),
     h('div', { class: 'filtros' }, bus, selG, selE),
     lista.length ? h('div', { class: 'hoja' }, h('table', { class: 'tc' }, h('thead', {}, h('tr', {}, h('th', {}, 'Alumno'), h('th', {}, 'Grupo'), gestiona && h('th', {}, 'Tutor'), gestiona && h('th', {}, 'Teléfono'), h('th', {}, ''))),
       h('tbody', {}, lista.map((a) => h('tr', { class: a.estado === 'baja' ? 'baja' : '' },
         h('td', { 'data-l': 'Alumno', class: 'izq' }, h('b', {}, D.nombreAlumno(a)), a.estado === 'baja' && chip('Baja', 'gris')),
         h('td', { 'data-l': 'Grupo' }, D.nombreGrupo(D.grupo(a.grupoId))),
         gestiona && h('td', { 'data-l': 'Tutor', class: 'izq' }, a.tutor || '—'), gestiona && h('td', { 'data-l': 'Teléfono' }, a.telefono || '—'),
-        h('td', { class: 'der' }, gestiona ? h('button', { class: 'btn sec peq', type: 'button', onclick: () => formAlumno(a) }, 'Editar') : h('a', { class: 'btn sec peq', href: '#/grupo/' + a.grupoId }, 'Ver grupo')))))))
+        h('td', { class: 'der' }, gestiona ? [D.editaAlumnos(n.id) && h('button', { class: 'btn sec peq', type: 'button', onclick: () => formAlumno(a) }, 'Editar'), ' ', h('a', { class: 'btn sec peq', href: '#/ficha/alumno/' + a.id }, 'Ficha')] : h('a', { class: 'btn sec peq', href: '#/grupo/' + a.grupoId }, 'Ver grupo')))))))
       : vacio(S.buscar || S.grupoF ? 'Sin resultados' : 'Todavía no hay alumnos', gestiona ? 'Registra alumnos con el botón de arriba.' : ''));
 }
 
 // ---------------------------------------------------------------- Docentes
 export function docentes() {
-  if (D.esDoc()) return sinAcceso();
+  if (D.esDoc() || D.esControl()) return sinAcceso();
   const lista = [...D.DB.docentes].sort((a, b) => D.nombreDocente(a).localeCompare(D.nombreDocente(b), 'es'));
   const admin = D.esAdmin();
-  return h('div', {}, cab('Docentes', `${lista.filter((d) => d.activo).length} activos`, admin ? h('button', { class: 'btn', type: 'button', onclick: () => formDocente() }, '+ Registrar docente') : null),
-    lista.length ? h('div', { class: 'hoja' }, h('table', { class: 'tc' }, h('thead', {}, h('tr', {}, h('th', {}, 'Docente'), h('th', {}, 'Grupos y materias'), h('th', {}, 'Contacto'), admin && h('th', {}, ''))),
+  const dirs = [...D.DB.directivos].sort((a, b) => D.nombreDocente(a).localeCompare(D.nombreDocente(b), 'es'));
+  return h('div', {}, cab('Docentes', `${lista.filter((d) => d.activo).length} activos`, admin ? h('button', { class: 'btn', type: 'button', onclick: () => formPersona('docente') }, '+ Registrar docente') : null),
+    lista.length ? h('div', { class: 'hoja' }, h('table', { class: 'tc' }, h('thead', {}, h('tr', {}, h('th', {}, 'Docente'), h('th', {}, 'Grupos y materias'), h('th', {}, 'Contacto'), h('th', {}, ''))),
       h('tbody', {}, lista.map((d) => {
-        const as = D.DB.asig.filter((a) => a.docenteId === d.id), tit = D.DB.grupos.filter((g) => g.titularId === d.id);
+        const as = D.DB.asig.filter((a) => a.docenteId === d.id && D.grupo(a.grupoId)?.cicloId === D.cicloVista().id), tit = D.DB.grupos.filter((g) => g.titularId === d.id && g.cicloId === D.cicloVista().id);
         return h('tr', { class: d.activo ? '' : 'baja' },
           h('td', { 'data-l': 'Docente', class: 'izq' }, h('b', {}, D.tituloDoc(d)), !d.activo && chip('Inactivo', 'gris')),
           h('td', { 'data-l': 'Grupos', class: 'izq' }, (tit.length ? 'Titular de ' + tit.map(D.nombreGrupo).join(', ') + '. ' : '') + `${as.length} ${as.length === 1 ? 'materia asignada' : 'materias asignadas'}`),
           h('td', { 'data-l': 'Contacto', class: 'izq' }, d.correo || d.telefono || '—'),
-          admin && h('td', { class: 'der' }, h('button', { class: 'btn sec peq', type: 'button', onclick: () => formDocente(d) }, 'Editar')));
-      })))) : vacio('Todavía no hay docentes', admin ? 'Registra al primero con el formulario.' : ''));
+          h('td', { class: 'der' }, admin && h('button', { class: 'btn sec peq', type: 'button', onclick: () => formPersona('docente', d) }, 'Editar'), ' ', h('a', { class: 'btn sec peq', href: '#/ficha/docente/' + d.id }, 'Ficha')));
+      })))) : vacio('Todavía no hay docentes', admin ? 'Registra al primero con el formulario.' : ''),
+    admin && h('div', {},
+      h('div', { class: 'cab sec2' }, h('div', {}, h('h2', { class: 'sec' }, 'Direcciones'), h('p', { class: 'sub' }, 'Quienes firman las boletas de cada nivel. Asigna la dirección en la ficha del nivel, en Catálogo.')), h('div', { class: 'acc' }, h('button', { class: 'btn', type: 'button', onclick: () => formPersona('dir') }, '+ Registrar dirección'))),
+      dirs.length ? h('div', { class: 'hoja' }, h('table', { class: 'tc' }, h('thead', {}, h('tr', {}, h('th', {}, 'Nombre'), h('th', {}, 'Niveles a su cargo'), h('th', {}, 'Contacto'), h('th', {}, ''))),
+        h('tbody', {}, dirs.map((d) => h('tr', { class: d.activo ? '' : 'baja' },
+          h('td', { 'data-l': 'Nombre', class: 'izq' }, h('b', {}, D.tituloDoc(d)), !d.activo && chip('Inactivo', 'gris')),
+          h('td', { 'data-l': 'Niveles', class: 'izq' }, D.DB.niveles.filter((n) => n.directorId === d.id).map((n) => n.nombre).join(', ') || 'Sin nivel asignado'),
+          h('td', { 'data-l': 'Contacto', class: 'izq' }, d.correo || d.telefono || '—'),
+          h('td', { class: 'der' }, h('button', { class: 'btn sec peq', type: 'button', onclick: () => formPersona('dir', d) }, 'Editar'), ' ', h('a', { class: 'btn sec peq', href: '#/ficha/dir/' + d.id }, 'Ficha'))))))) : vacio('Todavía no hay direcciones', 'Registra la primera con el formulario.')));
 }
-function formDocente(d) {
+function formPersona(tipo, d) {
+  const dir = tipo === 'dir', lista = dir ? D.DB.directivos : D.DB.docentes, et = dir ? 'dirección' : 'docente';
+  const mail = (v) => (/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v) ? '' : 'Escribe un correo válido.');
   abrirForm({
-    titulo: d ? 'Editar docente' : 'Registrar docente', ancho: 'ancha', guardar: d ? 'Guardar cambios' : 'Registrar', valores: d || { titulo: '' },
+    titulo: d ? 'Editar ' + et : 'Registrar ' + et, ancho: 'ancha', guardar: d ? 'Guardar cambios' : 'Registrar', valores: d || { titulo: '' },
     campos: [
-      { k: 'titulo', t: 'select', l: 'Tratamiento', opts: [['', 'Sin tratamiento'], ['Mtro.', 'Mtro.'], ['Mtra.', 'Mtra.'], ['Prof.', 'Prof.'], ['Profra.', 'Profra.'], ['Lic.', 'Lic.'], ['Ing.', 'Ing.']] },
+      { k: 'titulo', t: 'select', l: 'Tratamiento', opts: [['', 'Sin tratamiento'], ['Mtro.', 'Mtro.'], ['Mtra.', 'Mtra.'], ['Prof.', 'Prof.'], ['Profra.', 'Profra.'], ['Lic.', 'Lic.'], ['Ing.', 'Ing.'], ['Dr.', 'Dr.'], ['Dra.', 'Dra.']] },
       { k: 'nombres', t: 'text', l: 'Nombre(s)', req: true, max: 60 },
       { k: 'apellidos', t: 'text', l: 'Apellidos', req: true, max: 80 },
-      { k: 'correo', t: 'email', l: 'Correo', max: 80, valida: (v) => (/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v) ? '' : 'Escribe un correo válido.') },
+      dir && { k: 'puesto', t: 'text', l: 'Puesto o cargo', max: 60, ayuda: 'Ejemplo: Dirección de Primaria' },
+      { k: 'correo', t: 'email', l: 'Correo', max: 80, valida: mail },
       { k: 'telefono', t: 'text', l: 'Teléfono', max: 20, valida: (v) => (/^[0-9+\s()-]{7,20}$/.test(v) ? '' : 'Escribe un teléfono válido.') },
-    ],
+      { k: 'domicilio', t: 'text', l: 'Domicilio', max: 140 },
+      { k: 'fechaNac', t: 'date', l: 'Fecha de nacimiento' },
+      { k: 'curp', t: 'text', l: 'CURP', max: 18, valida: (v) => (/^[A-Z]{4}\d{6}[HMX][A-Z]{2}[A-Z]{3}[A-Z0-9]\d$/.test(v.toUpperCase()) ? '' : 'La CURP debe tener 18 caracteres válidos.') },
+      { k: 'cedula', t: 'text', l: 'Cédula profesional', max: 20 },
+      { k: 'fechaIngreso', t: 'date', l: 'Fecha de ingreso al colegio' },
+    ].filter(Boolean),
     extra: d && h('div', { class: 'peligro-zona' },
-      h('button', { class: 'btn sec', type: 'button', onclick: () => { document.querySelector('dialog.dlg .x')?.click(); d.activo = !d.activo; D.guardar(); rerender(); toast(d.activo ? 'Docente activado.' : 'Docente desactivado.'); } }, d.activo ? 'Desactivar' : 'Activar'),
-      h('button', { class: 'btn peligro', type: 'button', onclick: async () => { document.querySelector('dialog.dlg .x')?.click(); await eliminarDocente(d); } }, 'Eliminar')),
-    onOk: (v) => { if (d) Object.assign(d, v); else D.DB.docentes.push({ id: D.uid('d'), ...v, activo: true }); D.guardar(); rerender(); toast(d ? 'Docente actualizado.' : 'Docente registrado.'); },
+      h('button', { class: 'btn sec', type: 'button', onclick: () => { document.querySelector('dialog.dlg .x')?.click(); d.activo = !d.activo; D.guardar(); rerender(); toast(d.activo ? 'Activado.' : 'Desactivado.'); } }, d.activo ? 'Desactivar' : 'Activar'),
+      h('button', { class: 'btn peligro', type: 'button', onclick: async () => { document.querySelector('dialog.dlg .x')?.click(); await eliminarPersona(tipo, d); } }, 'Eliminar')),
+    onOk: (v) => { v.curp = (v.curp || '').toUpperCase(); if (d) Object.assign(d, v); else lista.push({ id: D.uid(dir ? 'v' : 'd'), ...v, activo: true }); D.guardar(); rerender(); toast(d ? 'Datos actualizados.' : 'Registrado.'); },
   });
 }
-async function eliminarDocente(d) {
-  if (D.DB.asig.some((a) => a.docenteId === d.id) || D.DB.grupos.some((g) => g.titularId === d.id)) { toast('Tiene grupos o materias asignadas. Desactívalo o cambia sus asignaciones.', 'mal'); return; }
-  const ok = await confirmar({ titulo: 'Eliminar docente', texto: `Se borrará a ${D.nombreDocente(d)}. No se puede deshacer.`, ok: 'Eliminar', peligro: true });
+async function eliminarPersona(tipo, d) {
+  const dir = tipo === 'dir';
+  if (dir ? D.DB.niveles.some((n) => n.directorId === d.id) : (D.DB.asig.some((a) => a.docenteId === d.id) || D.DB.grupos.some((g) => g.titularId === d.id))) { toast(dir ? 'Está asignada como dirección de un nivel. Cambia la ficha del nivel o desactívala.' : 'Tiene grupos o materias asignadas. Desactívalo o cambia sus asignaciones.', 'mal'); return; }
+  const ok = await confirmar({ titulo: 'Eliminar', texto: `Se borrará a ${D.nombreDocente(d)}. No se puede deshacer.`, ok: 'Eliminar', peligro: true });
   if (!ok) return;
-  D.DB.docentes = D.DB.docentes.filter((x) => x !== d); D.guardar(); rerender(); toast('Docente eliminado.');
+  if (dir) D.DB.directivos = D.DB.directivos.filter((x) => x !== d); else D.DB.docentes = D.DB.docentes.filter((x) => x !== d);
+  D.guardar(); rerender(); toast('Eliminado.');
 }
 
 // ---------------------------------------------------------------- Catálogo
 export function catalogo() {
-  if (D.esDoc()) return sinAcceso();
+  if (D.esDoc() || D.esControl()) return sinAcceso();
   const admin = D.esAdmin();
   const niveles = D.DB.niveles.filter((n) => admin || D.gestiona(n.id));
   const n = D.nivel(S.nivel);
@@ -434,7 +457,7 @@ export function catalogo() {
     n && D.gestiona(n.id) && h('div', {},
       h('h2', { class: 'sec' }, 'Materias de ' + n.nombre),
       h('p', { class: 'sub' }, 'Cada grado tiene su propia lista. El tipo de evaluación se define por materia.'),
-      h('div', { class: 'seg', role: 'group', 'aria-label': 'Grado' }, D.rango(n.grados).map((g) => h('button', { type: 'button', class: 'segb', 'aria-pressed': String(S.gradoCat === g), onclick: () => { S.gradoCat = g; rerender(); } }, g + '.º'))),
+      h('div', { class: 'fila-acc' }, h('div', { class: 'seg', role: 'group', 'aria-label': 'Grado' }, D.rango(n.grados).map((g) => h('button', { type: 'button', class: 'segb', 'aria-pressed': String(S.gradoCat === g), onclick: () => { S.gradoCat = g; rerender(); } }, g + '.º'))), h('a', { class: 'btn sec peq', href: '#/ficha/grado/' + n.id + '~' + S.gradoCat }, 'Ficha del grado')),
       listaMaterias(n, S.gradoCat),
       h('h2', { class: 'sec' }, 'Criterios de evaluación de ' + n.nombre),
       h('p', { class: 'sub' }, 'Plantilla que se aplica a cada materia con promedio. Cada docente puede ajustar sus pesos; los cambios quedan en el historial.'),
@@ -442,7 +465,7 @@ export function catalogo() {
     admin && h('div', {},
       h('h2', { class: 'sec' }, 'General'),
       h('div', { class: 'gen' },
-        h('div', {}, h('b', {}, 'Ciclo escolar: '), D.DB.config.ciclo, ' ', h('button', { class: 'btn sec peq', type: 'button', onclick: () => abrirForm({ titulo: 'Ciclo escolar', valores: { ciclo: D.DB.config.ciclo }, campos: [{ k: 'ciclo', t: 'text', l: 'Ciclo', req: true, max: 12, ayuda: 'Por ejemplo: 2026-2027', valida: (v) => (/^\d{4}-\d{4}$/.test(v) ? '' : 'Usa el formato 2026-2027.') }], onOk: (v) => { D.DB.config.ciclo = v.ciclo; D.guardar(); rerender(); } }) }, 'Cambiar')),
+        h('div', {}, h('b', {}, 'Ciclos escolares: '), D.DB.ciclos.map((c) => chip(c.nombre + ' · ' + ({ activo: 'en curso', preparacion: 'en preparación', cerrado: 'cerrado' })[c.estado], c.estado === 'cerrado' ? 'gris' : '')), ' ', h('a', { class: 'btn sec peq', href: '#/reinscripcion' }, 'Reinscripción y ciclos')),
         h('div', {}, h('b', {}, 'Niveles de logro: '), D.logros().join(' · '), ' ', h('button', { class: 'btn sec peq', type: 'button', onclick: formLogros }, 'Editar')),
         h('div', {}, h('b', {}, 'Datos de demostración: '), h('button', { class: 'btn sec peq', type: 'button', onclick: async () => { if (await confirmar({ titulo: 'Reiniciar demostración', texto: 'Se borran los cambios hechos en este navegador y vuelven los datos de ejemplo.', ok: 'Reiniciar', peligro: true })) { D.reiniciar(); location.hash = '#/'; rerender(); } } }, 'Volver a los datos de ejemplo')))));
 }
@@ -451,16 +474,18 @@ function cartaNivel(n) {
   return h('article', { class: 'nivel' + (n.activo ? '' : ' off'), style: { '--nc': n.color } },
     h('div', { class: 'nv-top' }, h('span', { class: 'sw', 'aria-hidden': 'true' }), h('h3', {}, n.nombre), !n.activo && chip('Inactivo', 'gris')),
     h('p', {}, `${n.grados} grados · ${gr} grupos · mínimo ${n.minimo.toFixed(1)} · ${n.periodos} periodos`),
+    h('p', { class: 'sub' }, 'Dirección: ' + (D.tituloDoc(D.directorDe(n.id)) === 'Sin asignar' ? 'sin asignar' : D.tituloDoc(D.directorDe(n.id)))),
     h('p', { class: 'sub' }, n.cct || 'Sin CCT'), h('div', { class: 'acc' },
       h('button', { class: 'btn sec peq', type: 'button', onclick: () => formNivel(n) }, 'Editar ficha'),
+      h('a', { class: 'btn sec peq', href: '#/ficha/nivel/' + n.id }, 'Imprimir ficha'),
       admin && h('button', { class: 'btn sec peq', type: 'button', onclick: () => { n.activo = !n.activo; if (!n.activo && S.nivel === n.id) S.nivel = null; D.guardar(); rerender(); toast(n.activo ? 'Nivel activado.' : 'Nivel desactivado.'); } }, n.activo ? 'Desactivar' : 'Activar'),
-      admin && !gr && h('button', { class: 'btn peligro peq', type: 'button', onclick: async () => { if (await confirmar({ titulo: 'Eliminar nivel', texto: `Se borrará ${n.nombre} y sus materias.`, ok: 'Eliminar', peligro: true })) { D.DB.niveles = D.DB.niveles.filter((x) => x !== n); D.DB.materias = D.DB.materias.filter((m) => m.nivelId !== n.id); if (S.nivel === n.id) S.nivel = null; D.guardar(); rerender(); } } }, 'Eliminar')));
+      admin && !D.DB.grupos.some((x) => x.nivelId === n.id) && h('button', { class: 'btn peligro peq', type: 'button', onclick: async () => { if (await confirmar({ titulo: 'Eliminar nivel', texto: `Se borrará ${n.nombre} y sus materias.`, ok: 'Eliminar', peligro: true })) { D.DB.niveles = D.DB.niveles.filter((x) => x !== n); D.DB.materias = D.DB.materias.filter((m) => m.nivelId !== n.id); if (S.nivel === n.id) S.nivel = null; D.guardar(); rerender(); } } }, 'Eliminar')));
 }
 function formNivel(n) {
-  const nuevo = !n, tieneG = n && D.gruposDeNivel(n.id).length > 0, maxG = n ? Math.max(1, ...D.gruposDeNivel(n.id).map((g) => g.grado)) : 1;
+  const nuevo = !n, tieneG = n && D.DB.grupos.some((g) => g.nivelId === n.id), maxG = n ? Math.max(1, ...D.DB.grupos.filter((g) => g.nivelId === n.id).map((g) => g.grado)) : 1;
   abrirForm({
     titulo: nuevo ? 'Agregar nivel' : 'Ficha de ' + n.nombre, ancho: 'ancha', guardar: nuevo ? 'Agregar nivel' : 'Guardar ficha',
-    valores: n || { color: '#7A5BB5', grados: 3, minimo: 6, periodos: 3, nombrePeriodo: 'Trimestre', turno: 'Matutino', modalidad: 'Escolarizada', cargoTit: 'Docente titular', leyenda: 'Documento de uso interno del plantel. No sustituye los documentos oficiales.' },
+    valores: n || { directorId: '', color: '#7A5BB5', grados: 3, minimo: 6, periodos: 3, nombrePeriodo: 'Trimestre', turno: 'Matutino', modalidad: 'Escolarizada', cargoTit: 'Docente titular', leyenda: 'Documento de uso interno del plantel. No sustituye los documentos oficiales.' },
     campos: [
       { k: 'nombre', t: 'text', l: 'Nombre del nivel', req: true, max: 40, ayuda: 'Por ejemplo: Preparatoria general o Preparatoria tecnológica.', lectura: !D.esAdmin() },
       { k: 'color', t: 'color', l: 'Color del nivel', lectura: !D.esAdmin() },
@@ -473,7 +498,7 @@ function formNivel(n) {
       { k: 'turno', t: 'select', l: 'Turno', opts: ['Matutino', 'Vespertino', 'Mixto'].map((x) => [x, x]) },
       { k: 'modalidad', t: 'select', l: 'Modalidad', opts: ['Escolarizada', 'Mixta', 'No escolarizada'].map((x) => [x, x]) },
       { k: 'zona', t: 'text', l: 'Zona escolar o sector', max: 30 },
-      { k: 'director', t: 'text', l: 'Nombre de la dirección (para la firma)', max: 80 },
+      { k: 'directorId', t: 'select', l: 'Dirección del nivel (firma)', opts: [['', 'Sin asignar']].concat(D.DB.directivos.filter((x) => x.activo || (n && x.id === n.directorId)).map((x) => [x.id, D.tituloDoc(x)])), ayuda: 'Se registran en Docentes → Direcciones.' },
       { k: 'cargoDir', t: 'text', l: 'Cargo de la dirección', max: 60, ayuda: 'Ejemplo: Dirección de Primaria' },
       { k: 'cargoTit', t: 'text', l: 'Cargo del titular (firma)', max: 40, ayuda: 'Ejemplo: Docente titular o Educadora titular' },
       { k: 'domicilio', t: 'text', l: 'Domicilio', max: 120 },
