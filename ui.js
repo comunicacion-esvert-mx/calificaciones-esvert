@@ -74,6 +74,7 @@ export function abrirForm({ titulo, campos, valores = {}, guardar = 'Guardar', o
   const val = { ...valores };
   const filas = [];
   for (const c of campos) {
+    if (c.t === 'sec') { form.append(h('h4', { class: 'fila sec' }, c.l)); continue; }
     let ctl;
     const v = val[c.k] ?? (c.t === 'check' ? false : '');
     if (c.t === 'select') {

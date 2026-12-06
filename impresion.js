@@ -1,9 +1,10 @@
 // Listas, concentrado y boletas imprimibles.
 import { h, vacio, rerender, toast } from './ui.js';
 import * as D from './datos.js';
+import { graficasGrupo, graficaBoleta } from './graficas.js';
 const { S } = D;
 
-const O = { gid: null, tipo: 'boletas', mes: null, anio: null, obs: true, alumno: '' };
+const O = { gid: null, tipo: 'boletas', mes: null, anio: null, obs: true, graf: false, alumno: '' };
 
 export function enc(n, titulo, sub) {
   const datos = n ? [n.cct, n.rvoe && 'RVOE ' + n.rvoe, n.turno && 'Turno ' + n.turno.toLowerCase(), n.modalidad].filter(Boolean).join(' · ') : '';
@@ -15,7 +16,7 @@ export function enc(n, titulo, sub) {
 export const pagina = (n, cls, ...k) => h('section', { class: 'pagina ' + cls, style: { '--nc': n ? n.color : '#1FB594' } }, ...k);
 const celdaN = (n, c) => h('td', { class: c != null && c < n.minimo ? 'rep' : '' }, D.fmt(c));
 
-function boleta(g, n, al, p, obsOn) {
+function boleta(g, n, al, p, obsOn, grafOn) {
   const np = n.periodos, ps = D.rango(np), lg = D.logros();
   const nums = D.numericas(g.id), logs = D.asigsDe(g.id).filter((a) => D.materia(a.materiaId).tipo === 'logros');
   const tit = D.docente(g.titularId);
@@ -32,7 +33,7 @@ function boleta(g, n, al, p, obsOn) {
     enc(n, 'Boleta de evaluación', `Ciclo escolar ${D.cicloNombre()} · ${D.nombrePeriodo(n.id, p)}`),
     h('div', { class: 'alu' }, h('div', {}, h('small', {}, 'Alumno'), h('b', {}, D.nombreAlumno(al))), h('div', {}, h('small', {}, 'Grupo'), h('b', {}, D.nombreGrupo(g))),
       al.curp && h('div', {}, h('small', {}, 'CURP'), h('b', {}, al.curp))),
-    tNum, tLog,
+    tNum, tLog, grafOn && graficaBoleta(g, n, al, p),
     h('p', { class: 'min' }, `Mínimo aprobatorio de ${n.nombre}: ${n.minimo.toFixed(1)}. Las calificaciones por debajo del mínimo aparecen subrayadas.`),
     obsOn && h('div', { class: 'obs-b' }, h('small', {}, 'Observaciones'), h('p', {}, ob || ' ')),
     h('div', { class: 'firmas' },
@@ -65,6 +66,12 @@ function listaGrupo(g, n) {
     h('div', { class: 'alu' }, h('div', {}, h('small', {}, n.cargoTit || 'Titular'), h('b', {}, D.tituloDoc(D.docente(g.titularId)))), h('div', {}, h('small', {}, 'Alumnos'), h('b', {}, als.length))),
     h('table', { class: 'lb' }, h('thead', {}, h('tr', {}, h('th', {}, 'No.'), h('th', { class: 'izq' }, 'Alumno'))), h('tbody', {}, als.map((al, i) => h('tr', {}, h('td', {}, i + 1), h('td', { class: 'izq' }, D.nombreAlumno(al)))))));
 }
+function reporteGraficas(g, n, p) {
+  return pagina(n, 'lista flujo',
+    enc(n, 'Reporte gráfico del grupo', `${D.nombreGrupo(g)} · ${D.nombrePeriodo(n.id, p)} · Ciclo ${D.cicloNombre()}`),
+    h('div', { class: 'grafs' }, graficasGrupo(g, n, p)),
+    h('footer', { class: 'pie' }, `Mínimo aprobatorio: ${n.minimo.toFixed(1)}.`));
+}
 function concentrado(g, n, p) {
   const as = D.asigsDe(g.id), als = D.alumnosDe(g.id), lg = D.logros();
   return pagina(n, 'conc land',
@@ -90,7 +97,7 @@ export function imprimir(gid) {
   const [c1, c2] = D.cicloNombre().split('-').map(Number);
   const p = S.p > n.periodos ? 1 : S.p;
   const full = D.puedeBoleta(g);
-  const tipos = [['boletas', 'Boletas'], ['asistencia', 'Lista de asistencia (por mes)'], ['lista', 'Lista del grupo'], ['concentrado', 'Concentrado de calificaciones']].filter(([k]) => full || k === 'asistencia' || k === 'lista');
+  const tipos = [['boletas', 'Boletas'], ['asistencia', 'Lista de asistencia (por mes)'], ['lista', 'Lista del grupo'], ['concentrado', 'Concentrado de calificaciones'], ['graficas', 'Reporte con gráficas']].filter(([k]) => full || k === 'asistencia' || k === 'lista');
   if (!tipos.some(([k]) => k === O.tipo)) O.tipo = tipos[0][0];
   const als = D.alumnosDe(g.id);
   const sel = (id, lab, opts, val, fn) => { const s = h('select', { id }, opts.map(([v, t]) => h('option', { value: v }, t))); s.value = String(val); s.addEventListener('change', () => { fn(s.value); rerender(); }); return h('div', { class: 'fila' }, h('label', { for: id }, lab), s); };
@@ -100,14 +107,17 @@ export function imprimir(gid) {
     O.tipo === 'asistencia' && sel('o_mes', 'Mes', MESES.map((m, i) => [i, m]), O.mes, (v) => (O.mes = Number(v))),
     O.tipo === 'asistencia' && sel('o_anio', 'Año', [...new Set([c1, c2])].map((x) => [x, String(x)]), O.anio, (v) => (O.anio = Number(v))),
     O.tipo === 'boletas' && sel('o_a', 'Alumno', [['', 'Todo el grupo (' + als.length + ')']].concat(als.map((a) => [a.id, D.nombreAlumno(a)])), O.alumno, (v) => (O.alumno = v)),
+    O.tipo === 'boletas' && h('div', { class: 'fila chk' }, h('label', {}, h('input', { type: 'checkbox', checked: O.graf, onchange: (e) => { O.graf = e.target.checked; rerender(); } }), ' Incluir gráfica de calificaciones por materia'),
+      h('small', { class: 'ayuda' }, 'Aparece debajo de la tabla. Por defecto no se incluye.')),
     O.tipo === 'boletas' && h('div', { class: 'fila chk' }, h('label', {}, h('input', { type: 'checkbox', checked: O.obs, onchange: (e) => { O.obs = e.target.checked; rerender(); } }), ' Mostrar observaciones en la boleta'),
       h('small', { class: 'ayuda' }, O.obs ? 'Incluye el comentario general y las observaciones de las materias con logros.' : 'La boleta sale sin observaciones. Se siguen guardando en el sistema.')),
   ].filter(Boolean);
   let paginas = [];
   if (!als.length) paginas = [vacio('Este grupo no tiene alumnos', 'Registra alumnos para imprimir.')];
-  else if (O.tipo === 'boletas') { const l = O.alumno ? als.filter((a) => a.id === O.alumno) : als; paginas = l.map((a) => boleta(g, n, a, p, O.obs)); }
+  else if (O.tipo === 'boletas') { const l = O.alumno ? als.filter((a) => a.id === O.alumno) : als; paginas = l.map((a) => boleta(g, n, a, p, O.obs, O.graf)); }
   else if (O.tipo === 'asistencia') paginas = [listaAsistencia(g, n)];
   else if (O.tipo === 'lista') paginas = [listaGrupo(g, n)];
+  else if (O.tipo === 'graficas') paginas = [reporteGraficas(g, n, p)];
   else paginas = [concentrado(g, n, p)];
   return h('div', { class: 'imp' },
     h('a', { class: 'volver no-print', href: '#/grupo/' + g.id }, '← ' + D.nombreGrupo(g) + ' · ' + n.nombre),

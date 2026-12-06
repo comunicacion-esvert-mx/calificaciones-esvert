@@ -12,7 +12,14 @@ export function guardar() { try { localStorage.setItem(KEY, JSON.stringify(DB));
 export function cargar() {
   let d = null;
   try { d = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch {}
-  DB = d && d.v === 3 ? d : semilla();
+  if (d && d.v === 3) { // migra v3 → v4: tutor/teléfono/correo pasan a contactos
+    for (const a of d.alumnos) {
+      a.contactos = a.tutor || a.telefono || a.correo ? [{ tipo: 'Tutor', nombre: a.tutor || '', telefono: a.telefono || '', correo: a.correo || '' }] : [];
+      delete a.tutor; delete a.telefono; delete a.correo;
+    }
+    d.v = 4;
+  }
+  DB = d && d.v === 4 ? d : semilla();
   guardar();
   try { const u = JSON.parse(sessionStorage.getItem('esvert_calif_user') || 'null'); if (u && DB.usuarios.some((x) => x.id === u.id)) S.user = DB.usuarios.find((x) => x.id === u.id); } catch {}
 }
@@ -160,7 +167,7 @@ function semilla() {
     leyenda: 'Documento de uso interno del plantel. No sustituye los documentos oficiales.', minimo: 6, periodos: 3, nombrePeriodo: 'Trimestre', plantilla: plantilla(), activo: true,
   });
   const DBn = {
-    v: 3,
+    v: 4,
     ciclos: [{ id: 'c26', nombre: '2026-2027', estado: 'activo' }],
     directivos: [],
     config: { institucion: 'Colegio Esvert', logros: ['Requiere apoyo', 'En proceso', 'Logrado', 'Destacado'] },
@@ -204,7 +211,7 @@ function semilla() {
     const mats = DBn.asig.filter((a) => a.grupoId === g.id);
     mats.forEach((a, i) => { a.docenteId = i < 5 && (nid !== 'pre' || i < 2) ? tit : esp; });
     for (let i = 0; i < 8; i++) {
-      DBn.alumnos.push({ id: uid('l'), personaId: uid('p'), fechaBaja: '', liberado: false, nombres: noms[i + (grado % 3)], apellidos: aps[(i * 2 + grado) % 12], curp: '', fechaNac: '', tutor: 'Familia ' + aps[(i * 2 + grado) % 12].split(' ')[0], telefono: '', correo: '', grupoId: g.id, estado: 'activo', motivoBaja: '' });
+      DBn.alumnos.push({ id: uid('l'), personaId: uid('p'), fechaBaja: '', liberado: false, nombres: noms[i + (grado % 3)], apellidos: aps[(i * 2 + grado) % 12], curp: '', fechaNac: '', contactos: [{ tipo: 'Madre', nombre: 'Madre de ' + noms[i + (grado % 3)], telefono: '55 1234 56' + String(10 + i + grado), correo: '' }], grupoId: g.id, estado: 'activo', motivoBaja: '' });
     }
     const als = DBn.alumnos.filter((a) => a.grupoId === g.id);
     for (const a of mats) {
@@ -237,3 +244,9 @@ function crearGrupoSeed(D, nid, grado, letra, tit) {
   D.materias.filter((m) => m.nivelId === nid && m.grado === grado).sort((a, b) => a.orden - b.orden).forEach((m) => D.asig.push({ id: uid('a'), grupoId: g.id, materiaId: m.id, docenteId: null }));
   return g;
 }
+
+// ---------- contactos de emergencia
+export const TIPOS_CONTACTO = ['Tutor', 'Abuelo/a', 'Tío/a', 'Hermano/a mayor', 'Otro'];
+export const contactos = (a) => a.contactos || [];
+export const contactoPrincipal = (a) => contactos(a).find((c) => c.nombre) || null;
+export const textoContactos = (a) => contactos(a).map((c) => `${c.tipo}: ${c.nombre} ${c.telefono || ''}`).join(' · ');

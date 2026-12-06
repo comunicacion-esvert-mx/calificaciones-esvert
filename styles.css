@@ -203,7 +203,10 @@ dialog.dlg footer{display:flex;justify-content:flex-end;gap:8px;padding:14px 20p
 .texto-dlg{margin:0;font-size:15px}
 .form{display:grid;gap:14px}
 dialog.ancha .form{grid-template-columns:1fr 1fr;gap:14px 16px}
-dialog.ancha .fila:has(textarea),dialog.ancha .peligro-zona,dialog.ancha .fila.chk{grid-column:1/-1}
+dialog.ancha .fila:has(textarea),dialog.ancha .peligro-zona,dialog.ancha .fila.chk,dialog.ancha .fila.sec,dialog.ancha .otros{grid-column:1/-1}
+.fila.sec{margin:8px 0 0;font-size:14px;border-bottom:2px solid var(--nivel);padding-bottom:4px}
+.otros{display:grid;gap:8px}.otro{display:grid;grid-template-columns:1fr 150px 150px auto;gap:8px;align-items:start}.otro input,.otro select{padding:9px 12px;border:1.5px solid var(--linea);border-radius:12px;background:#fff;width:100%}
+@media(max-width:640px){.otro{grid-template-columns:1fr}}
 .fila label{display:block;font-weight:700;font-size:13px;margin-bottom:5px}
 .fila.chk label{display:flex;gap:8px;align-items:center;font-size:14px}.fila.chk input{width:auto}
 .fila input[type=color]{padding:3px;height:42px}
@@ -291,3 +294,27 @@ dialog.ancha .fila:has(textarea),dialog.ancha .peligro-zona,dialog.ancha .fila.c
 @media print{.pagina.land.flujo{height:auto;min-height:210mm;overflow:visible}}
 
 .ayuda-cap{margin:0 0 8px;max-width:760px}.suma{color:var(--gris);font-weight:600}
+
+/* gráficas */
+.graf{margin:0;break-inside:avoid;page-break-inside:avoid;background:#fff;border:1px solid var(--linea);border-radius:14px;padding:12px 14px;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.graf figcaption{font-weight:700;font-size:14px;margin-bottom:6px}
+.graf .nota{display:block;color:#566;margin-top:4px;font-size:12px}
+.svg-graf{width:100%;height:auto;display:block}
+.svg-graf text{font-family:inherit;font-size:12px;fill:#223}
+.svg-graf .val{font-weight:700}
+.svg-graf .val.dentro{fill:#10231c}.svg-graf .t-b-rep,.svg-graf .t-b-gris{fill:#fff}
+.svg-graf .eje{stroke:#9aa7a0;stroke-width:1}
+.svg-graf .ref{stroke:#B93C30;stroke-width:1.5;stroke-dasharray:5 4}
+.b-ok{fill:var(--nc,var(--nivel))}
+.b-2{fill:color-mix(in srgb,var(--nc,var(--nivel)) 65%,#fff)}
+.b-1{fill:#E7B957}.b-rep{fill:#B93C30}.b-gris{fill:#7d8883}
+.grafs{display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:14px}
+.pagina .graf{border:0;padding:0}
+.pagina .grafs{grid-template-columns:1fr;gap:10px}
+.pagina.land .grafs{grid-template-columns:1fr 1fr}
+.pagina .graf.ancha,.pagina .graf:only-child{grid-column:1/-1}
+.pagina .svg-graf text{font-size:11px}
+.pagina.boleta .graf{margin-top:2px}
+.pagina.ancho table.ft td,.pagina.ancho table.ft th{font-size:8.5px;padding:3px 4px}
+.pagina.flujo{height:auto}
+.pagina .svg-graf{max-height:68mm}

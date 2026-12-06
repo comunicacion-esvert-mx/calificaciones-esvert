@@ -15,6 +15,8 @@ Sistema interno de calificaciones: niveles, grupos, materias, docentes, alumnos,
 - impresion.js
 - ciclos.js
 - fichas.js
+- graficas.js
+- xlsx.js
 - escudo.png
 - Montserrat.ttf
 - OFL.txt (licencia de la tipografía)
@@ -47,7 +49,18 @@ En Imprimir → **Lista de asistencia (por mes)**: elige el mes y el año del ci
 ## Fichas e informes
 
 - Fichas imprimibles: nivel, grado, alumno (con historial de inscripciones y bajas), docente y dirección (datos personales, grupos y materias asignadas, si es titular).
-- Informes: inscripción, bajas, aprovechamiento, avance de captura, resultados finales. Se imprimen o se descargan para hoja de cálculo (CSV).
+- Informes: inscripción, bajas, aprovechamiento, avance de captura, resultados finales. Se imprimen o se descargan para hoja de cálculo (CSV). Todos llevan gráficas.
+- **Calificaciones por alumno** (Administración, Dirección y Control escolar; no docentes): por nivel, por grupo y por periodo; en una fila por alumno o una fila por materia; se descarga en Excel (.xlsx) o CSV.
+- Los archivos descargados ya no están protegidos por la contraseña del sistema: guárdalos con cuidado.
+
+## Gráficas
+
+- Pestaña "Gráficas" en cada grupo (titulares, Dirección, Administración y Control escolar).
+- Impresión: "Reporte con gráficas" del grupo y, opcional, una gráfica de calificaciones en cada boleta (viene apagada).
+
+## Contactos de emergencia
+
+- En la ficha del alumno: madre y padre (si no hay uno, se deja vacío y no se agrega) y hasta 4 contactos más (abuelos, tíos, etc.).
 
 ## Reglas principales
 

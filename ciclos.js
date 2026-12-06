@@ -35,7 +35,7 @@ function inscribir(a, grupoId, prep) {
   const g = D.grupo(grupoId);
   if (!g) return;
   D.DB.alumnos.push({
-    id: D.uid('l'), personaId: a.personaId, nombres: a.nombres, apellidos: a.apellidos, curp: a.curp, fechaNac: a.fechaNac, tutor: a.tutor, telefono: a.telefono, correo: a.correo,
+    id: D.uid('l'), personaId: a.personaId, nombres: a.nombres, apellidos: a.apellidos, curp: a.curp, fechaNac: a.fechaNac, contactos: JSON.parse(JSON.stringify(a.contactos || [])),
     grupoId, estado: 'activo', motivoBaja: '', fechaBaja: '', liberado: false,
   });
   D.bitacora('ciclos', `Inscribió a ${D.nombreAlumno(a)} en ${D.nivel(g.nivelId).nombre} ${D.nombreGrupo(g)} (${prep.nombre})`);

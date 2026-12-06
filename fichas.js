@@ -2,6 +2,8 @@
 import { h, vacio, rerender, toast } from './ui.js';
 import * as D from './datos.js';
 import { enc, pagina } from './impresion.js';
+import { figura, columnas, barrasH, apiladas } from './graficas.js';
+import { crearXlsx } from './xlsx.js';
 const { S } = D;
 
 const fecha = (s) => (s ? new Date(s + 'T12:00:00').toLocaleDateString('es-MX', { dateStyle: 'long' }) : '');
@@ -72,7 +74,10 @@ function fAlumno(id) {
     enc(n, 'Ficha del alumno', `Ciclo ${D.cicloNombre()}`),
     h('div', { class: 'alu' }, h('div', {}, h('small', {}, 'Alumno'), h('b', {}, D.nombreAlumno(a))), h('div', {}, h('small', {}, 'Situación'), h('b', {}, a.estado === 'baja' ? 'Baja' : 'Inscrito')), h('div', {}, h('small', {}, 'Grupo'), h('b', {}, `${n.nombre} · ${D.nombreGrupo(g)}`))),
     sec('Datos personales'), grid(dato('Nombre(s)', a.nombres), dato('Apellidos', a.apellidos), dato('CURP', a.curp), dato('Fecha de nacimiento', fecha(a.fechaNac))),
-    sec('Madre, padre o tutor'), grid(dato('Nombre', a.tutor), dato('Teléfono', a.telefono), dato('Correo', a.correo)),
+    sec('Contactos de emergencia'),
+    D.contactos(a).length ? h('table', { class: 'tc' }, h('thead', {}, h('tr', {}, ['Parentesco', 'Nombre', 'Teléfono', 'Correo'].map((t) => h('th', {}, t)))),
+      h('tbody', {}, D.contactos(a).map((c) => h('tr', {}, h('td', { class: 'izq' }, c.tipo), h('td', { class: 'izq' }, c.nombre || '—'), h('td', {}, c.telefono || '—'), h('td', { class: 'izq' }, c.correo || '—')))))
+      : h('p', { class: 'ayuda' }, 'Sin contactos registrados.'),
     a.estado === 'baja' && h('div', {}, sec('Baja'), grid(dato('Fecha de baja', fecha(a.fechaBaja) || 'No registrada'), dato('Motivo', a.motivoBaja))),
     sec('Historial de inscripciones'), tabla(['Ciclo', 'Nivel', 'Grupo', 'Situación', 'Promedio final'], hist), pie()), 'Ficha del alumno');
 }
@@ -110,8 +115,9 @@ const INFORMES = [
   ['aprovechamiento', 'Aprovechamiento por grupo y materia', true],
   ['avance', 'Avance de captura por docente', true],
   ['resultados', 'Resultados finales del ciclo', false],
+  ['alumnos', 'Calificaciones por alumno', true],
 ];
-const I = { tipo: 'inscripcion' };
+const I = { tipo: 'inscripcion', g: '', p: 0, fmt: 'ancho' };
 
 function construir(tipo, n, p) {
   const gs = D.gruposDeNivel(n.id);
@@ -120,12 +126,16 @@ function construir(tipo, n, p) {
     const rows = gs.map((g) => [D.nombreGrupo(g), D.nombreDocente(D.docente(g.titularId)), D.alumnosDe(g.id).length, D.alumnosDe(g.id, true).length - D.alumnosDe(g.id).length, D.alumnosDe(g.id, true).length]);
     const t = rows.reduce((a, r) => [a[0] + r[2], a[1] + r[3], a[2] + r[4]], [0, 0, 0]);
     rows.push(['Total', '', ...t]);
-    return { titulo: 'Inscripción por grupo', sub: `${n.nombre} · Ciclo ${D.cicloNombre()}`, cols: ['Grupo', n.cargoTit || 'Titular', 'Inscritos', 'Bajas', 'Total registrados'], rows };
+    const graf = [figura('Alumnos inscritos por grupo', columnas({ datos: rows.slice(0, -1).map((r) => ({ et: r[0], v: r[2] })) }), 'Solo alumnos activos.')];
+    return { titulo: 'Inscripción por grupo', sub: `${n.nombre} · Ciclo ${D.cicloNombre()}`, cols: ['Grupo', n.cargoTit || 'Titular', 'Inscritos', 'Bajas', 'Total registrados'], rows, graf: rows.length > 1 ? graf : [] };
   }
   if (tipo === 'bajas') {
     const rows = [];
     for (const g of gs) for (const a of D.alumnosDe(g.id, true).filter((x) => x.estado === 'baja')) rows.push([D.nombreAlumno(a), D.nombreGrupo(g), fecha(a.fechaBaja) || 'No registrada', a.motivoBaja || '']);
-    return { titulo: 'Bajas del ciclo', sub: `${n.nombre} · Ciclo ${D.cicloNombre()}`, cols: ['Alumno', 'Grupo', 'Fecha de baja', 'Motivo'], rows };
+    const cuenta = {};
+    for (const r of rows) { const k = (r[3] || 'Sin motivo').split(':')[0]; cuenta[k] = (cuenta[k] || 0) + 1; }
+    const graf = rows.length ? [figura('Bajas por motivo', barrasH({ datos: Object.entries(cuenta).map(([et, v]) => ({ et, v, cls: 'b-1' })) }))] : [];
+    return { titulo: 'Bajas del ciclo', sub: `${n.nombre} · Ciclo ${D.cicloNombre()}`, cols: ['Alumno', 'Grupo', 'Fecha de baja', 'Motivo'], rows, graf };
   }
   if (tipo === 'aprovechamiento') {
     const rows = [];
@@ -133,23 +143,89 @@ function construir(tipo, n, p) {
       const vals = D.alumnosDe(g.id).map((al) => D.calif(a.id, p, al.id)).filter((x) => x != null);
       rows.push([D.nombreGrupo(g), D.materia(a.materiaId).nombre, D.nombreDocente(D.docente(a.docenteId)), vals.length ? D.fmt(D.r1(vals.reduce((x, y) => x + y, 0) / vals.length)) : '—', `${vals.filter((x) => x < min).length} de ${vals.length}`]);
     }
-    return { titulo: 'Aprovechamiento por grupo y materia', sub: `${n.nombre} · ${D.nombrePeriodo(n.id, p)} · Ciclo ${D.cicloNombre()} · Mínimo ${min.toFixed(1)}`, cols: ['Grupo', 'Materia', 'Docente', 'Promedio', 'Alumnos bajo el mínimo'], rows };
+    const porMat = {};
+    for (const g of gs) for (const a of D.numericas(g.id)) {
+      const vals = D.alumnosDe(g.id).map((al) => D.calif(a.id, p, al.id)).filter((x) => x != null);
+      const k = D.materia(a.materiaId).nombre; (porMat[k] ||= []).push(...vals);
+    }
+    const dm = Object.entries(porMat).filter(([, v]) => v.length).map(([et, v]) => { const x = D.r1(v.reduce((a, b) => a + b, 0) / v.length); return { et, v: x, cls: x < min ? 'b-rep' : 'b-ok' }; });
+    const graf = dm.length ? [figura('Promedio por materia (todos los grupos del nivel)', barrasH({ datos: dm, max: 10, ref: min, refTxt: `mínimo ${min.toFixed(1)}`, fmt: D.fmt }), D.nombrePeriodo(n.id, p) + '.')] : [];
+    return { graf, titulo: 'Aprovechamiento por grupo y materia', sub: `${n.nombre} · ${D.nombrePeriodo(n.id, p)} · Ciclo ${D.cicloNombre()} · Mínimo ${min.toFixed(1)}`, cols: ['Grupo', 'Materia', 'Docente', 'Promedio', 'Alumnos bajo el mínimo'], rows };
   }
   if (tipo === 'avance') {
     const rows = [];
     for (const g of gs) for (const a of D.asigsDe(g.id)) { const [o, t] = D.avance(a.id, p); rows.push([D.nombreGrupo(g), D.materia(a.materiaId).nombre, D.nombreDocente(D.docente(a.docenteId)), `${o} de ${t}`, (t ? Math.round((o / t) * 100) : 0) + ' %', D.cerrado(g.id, p) ? 'Cerrado' : 'Abierto']); }
-    return { titulo: 'Avance de captura', sub: `${n.nombre} · ${D.nombrePeriodo(n.id, p)} · Ciclo ${D.cicloNombre()}`, cols: ['Grupo', 'Materia', 'Docente', 'Alumnos con captura', 'Avance', 'Periodo'], rows };
+    const gAv = gs.map((g) => ({ et: D.nombreGrupo(g), v: D.avanceGrupo(g.id, p), cls: 'b-ok' }));
+    return { graf: gAv.length ? [figura('Avance de captura por grupo (%)', barrasH({ datos: gAv, max: 100, fmt: (v) => v + ' %' }), D.nombrePeriodo(n.id, p) + '.')] : [], titulo: 'Avance de captura', sub: `${n.nombre} · ${D.nombrePeriodo(n.id, p)} · Ciclo ${D.cicloNombre()}`, cols: ['Grupo', 'Materia', 'Docente', 'Alumnos con captura', 'Avance', 'Periodo'], rows };
   }
+  if (tipo === 'alumnos') return construirAlumnos(n, gs, p);
   const rows = gs.map((g) => {
     const als = D.alumnosDe(g.id), fin = als.map((a) => D.finalGeneral(g.id, a.id)).filter((x) => x != null);
     return [D.nombreGrupo(g), als.length, fin.length, fin.filter((x) => x >= min).length, fin.filter((x) => x < min).length, fin.length ? D.fmt(D.r1(fin.reduce((a, b) => a + b, 0) / fin.length)) : '—'];
   });
-  return { titulo: 'Resultados finales del ciclo', sub: `${n.nombre} · Ciclo ${D.cicloNombre()} · Mínimo ${min.toFixed(1)}`, cols: ['Grupo', 'Alumnos', 'Con promedio final', 'Aprobados', 'Reprobados', 'Promedio final del grupo'], rows };
+  const graf = rows.length ? [figura('Resultados finales por grupo', apiladas({ datos: rows.map((r) => ({ et: r[0], partes: [{ v: r[3], cls: 'b-ok', n: 'Aprobados' }, { v: r[4], cls: 'b-rep', n: 'Reprobados' }, { v: r[1] - r[2], cls: 'b-gris', n: 'Sin promedio final' }] })) }), 'Cuenta a los alumnos activos de cada grupo.')] : [];
+  return { graf, titulo: 'Resultados finales del ciclo', sub: `${n.nombre} · Ciclo ${D.cicloNombre()} · Mínimo ${min.toFixed(1)}`, cols: ['Grupo', 'Alumnos', 'Con promedio final', 'Aprobados', 'Reprobados', 'Promedio final del grupo'], rows };
+}
+
+// Calificaciones por alumno (grupo = '' → todos los del nivel; p = 0 → todos los periodos)
+function construirAlumnos(n, gs, p0) {
+  const sel = I.g && gs.some((g) => g.id === I.g) ? gs.filter((g) => g.id === I.g) : gs;
+  const ps = I.p && I.p <= n.periodos ? [I.p] : D.periodos(n.id);
+  const nombresP = (x) => D.nombrePeriodo(n.id, x);
+  const lg = D.logros();
+  const sub = `${n.nombre} · ${sel.length === 1 ? D.nombreGrupo(sel[0]) : 'todos los grupos'} · ${ps.length === 1 ? nombresP(ps[0]) : 'todos los periodos'} · Ciclo ${D.cicloNombre()} · Mínimo ${n.minimo.toFixed(1)}`;
+  const base = { titulo: 'Calificaciones por alumno', sub, dec: true };
+  const txtLogro = (aid, x, alid) => { const l = D.logroDe(aid, x, alid); return l?.n != null ? lg[l.n] : ''; };
+  const filasAl = [];
+  for (const g of sel) for (const al of D.alumnosDe(g.id, true)) filasAl.push([g, al]);
+  if (I.fmt === 'largo') {
+    const cols = ['Grupo', 'Alumno', 'Estado', 'Materia', 'Se evalúa con', 'Periodo', 'Calificación', 'Nivel de logro', 'Observación'];
+    const rows = [], raw = [];
+    for (const [g, al] of filasAl) for (const a of D.asigsDe(g.id)) {
+      const m = D.materia(a.materiaId);
+      for (const x of ps) {
+        const l = D.logroDe(a.id, x, al.id);
+        rows.push([D.nombreGrupo(g), D.nombreAlumno(al), al.estado === 'baja' ? 'Baja' : 'Activo', m.nombre, m.tipo === 'promedio' ? 'Promedio' : 'Logros y observaciones', nombresP(x),
+          m.tipo === 'promedio' ? D.calif(a.id, x, al.id) : null, m.tipo === 'logros' ? txtLogro(a.id, x, al.id) : '', m.tipo === 'logros' ? (l?.obs || '') : '']);
+      }
+    }
+    return { ...base, cols, rows, graf: grafAlumnos(n, sel, ps), hoja: 'Por materia' };
+  }
+  // formato ancho: una fila por alumno
+  const orden = []; // materias (por nombre) en orden de aparición
+  for (const g of sel) for (const a of D.asigsDe(g.id)) { const m = D.materia(a.materiaId); if (!orden.some((o) => o.nombre === m.nombre && o.tipo === m.tipo)) orden.push({ nombre: m.nombre, tipo: m.tipo }); }
+  const cols = ['Grupo', 'Alumno', 'Estado'];
+  for (const o of orden) for (const x of ps) cols.push(ps.length === 1 ? o.nombre + (o.tipo === 'logros' ? ' (logro)' : '') : `${o.nombre} · ${nombresP(x)}`);
+  if (ps.length > 1) for (const o of orden.filter((q) => q.tipo === 'promedio')) cols.push(`${o.nombre} · Final`);
+  for (const x of ps) cols.push(ps.length === 1 ? 'Promedio general' : `Promedio general · ${nombresP(x)}`);
+  if (ps.length > 1) cols.push('Promedio final');
+  const rows = filasAl.map(([g, al]) => {
+    const as = D.asigsDe(g.id), r = [D.nombreGrupo(g), D.nombreAlumno(al), al.estado === 'baja' ? 'Baja' : 'Activo'];
+    const por = (o) => as.find((a) => D.materia(a.materiaId).nombre === o.nombre && D.materia(a.materiaId).tipo === o.tipo);
+    for (const o of orden) for (const x of ps) { const a = por(o); r.push(!a ? '' : o.tipo === 'promedio' ? D.calif(a.id, x, al.id) : txtLogro(a.id, x, al.id)); }
+    if (ps.length > 1) for (const o of orden.filter((q) => q.tipo === 'promedio')) { const a = por(o); r.push(a ? D.califMateria(a.id, al.id) : ''); }
+    for (const x of ps) r.push(D.promGeneral(g.id, x, al.id));
+    if (ps.length > 1) r.push(D.finalGeneral(g.id, al.id));
+    return r;
+  });
+  return { ...base, cols, rows, graf: grafAlumnos(n, sel, ps), hoja: 'Por alumno' };
+}
+function grafAlumnos(n, sel, ps) {
+  const ult = [...ps].reverse().find((x) => sel.some((g) => D.promGrupo(g.id, x) != null)) || ps[ps.length - 1];
+  const datos = sel.map((g) => ({ et: D.nombreGrupo(g), v: D.promGrupo(g.id, ult) })).filter((d) => d.v != null).map((d) => ({ ...d, cls: d.v < n.minimo ? 'b-rep' : 'b-ok' }));
+  return datos.length ? [figura('Promedio del grupo · ' + D.nombrePeriodo(n.id, ult), columnas({ datos, max: 10, ref: n.minimo, refTxt: `mínimo ${n.minimo.toFixed(1)}`, fmt: D.fmt }))] : [];
+}
+const celdaTxt = (inf, v) => (typeof v === 'number' && inf.dec ? D.fmt(v) : v == null ? '' : String(v));
+
+function descargarXlsx(inf) {
+  const blob = crearXlsx({ cols: inf.cols, rows: inf.rows, hoja: inf.hoja || inf.titulo });
+  const a = h('a', { href: URL.createObjectURL(blob), download: `informe-${I.tipo}-${D.cicloNombre()}.xlsx` });
+  document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); toast('Archivo de Excel descargado.');
 }
 
 function descargarCsv(inf) {
   const guard = (v) => { let s = String(v ?? ''); if (/^[=+\-@\t\r]/.test(s)) s = "'" + s; return '"' + s.replace(/"/g, '""') + '"'; };
-  const txt = '﻿' + [inf.cols, ...inf.rows].map((r) => r.map(guard).join(',')).join('\r\n');
+  const txt = '﻿' + [inf.cols, ...inf.rows.map((r) => r.map((v) => celdaTxt(inf, v)))].map((r) => r.map(guard).join(',')).join('\r\n');
   const a = h('a', { href: URL.createObjectURL(new Blob([txt], { type: 'text/csv;charset=utf-8' })), download: `informe-${I.tipo}-${D.cicloNombre()}.csv` });
   document.body.append(a); a.click(); a.remove(); toast('Archivo descargado.');
 }
@@ -165,9 +241,19 @@ export function informes() {
   selT.value = def[0]; selT.addEventListener('change', () => { I.tipo = selT.value; rerender(); });
   const selP = def[2] && h('select', { id: 'i_p' }, D.periodos(n.id).map((x) => h('option', { value: x }, D.nombrePeriodo(n.id, x))));
   if (selP) { selP.value = String(p); selP.addEventListener('change', () => { S.p = Number(selP.value); rerender(); }); }
+  const selG = def[0] === 'alumnos' && h('select', { id: 'i_g' }, h('option', { value: '' }, 'Todos los grupos'), D.gruposDeNivel(n.id).map((g) => h('option', { value: g.id }, D.nombreGrupo(g))));
+  if (selG) { selG.value = I.g; selG.addEventListener('change', () => { I.g = selG.value; rerender(); }); }
+  const selTodos = def[0] === 'alumnos' && h('select', { id: 'i_pp' }, h('option', { value: '0' }, 'Todos los periodos'), D.periodos(n.id).map((x) => h('option', { value: x }, D.nombrePeriodo(n.id, x))));
+  if (selTodos) { selTodos.value = String(I.p); selTodos.addEventListener('change', () => { I.p = Number(selTodos.value); rerender(); }); }
+  const selF = def[0] === 'alumnos' && h('select', { id: 'i_f' }, h('option', { value: 'ancho' }, 'Una fila por alumno'), h('option', { value: 'largo' }, 'Una fila por materia'));
+  if (selF) { selF.value = I.fmt; selF.addEventListener('change', () => { I.fmt = selF.value; rerender(); }); }
+  const esAl = def[0] === 'alumnos';
   return h('div', { class: 'imp' },
     h('div', { class: 'cab no-print' }, h('div', {}, h('h1', {}, 'Informes'), h('p', { class: 'sub' }, `${n.nombre} · ciclo ${D.cicloNombre()}. Cambia de nivel con las pestañas de arriba.`)),
-      h('div', { class: 'acc' }, h('button', { class: 'btn sec', type: 'button', onclick: () => descargarCsv(inf) }, 'Descargar para hoja de cálculo'), h('button', { class: 'btn', type: 'button', onclick: () => window.print() }, 'Imprimir'))),
-    h('div', { class: 'opciones no-print' }, h('div', { class: 'fila' }, h('label', { for: 'i_t' }, 'Informe'), selT), selP && h('div', { class: 'fila' }, h('label', { for: 'i_p' }, n.nombrePeriodo), selP)),
-    h('div', { class: 'hojas' }, pagina(n, 'lista', enc(n, inf.titulo, inf.sub), tabla(inf.cols, inf.rows.map((r) => r.map(String)), 'No hay datos para este informe.'), pie())));
+      h('div', { class: 'acc' }, esAl && h('button', { class: 'btn sec', type: 'button', onclick: () => descargarXlsx(inf) }, 'Descargar Excel (.xlsx)'), h('button', { class: 'btn sec', type: 'button', onclick: () => descargarCsv(inf) }, esAl ? 'Descargar CSV' : 'Descargar para hoja de cálculo'), h('button', { class: 'btn', type: 'button', onclick: () => window.print() }, 'Imprimir'))),
+    h('div', { class: 'opciones no-print' }, h('div', { class: 'fila' }, h('label', { for: 'i_t' }, 'Informe'), selT), !esAl && selP && h('div', { class: 'fila' }, h('label', { for: 'i_p' }, n.nombrePeriodo), selP),
+      selG && h('div', { class: 'fila' }, h('label', { for: 'i_g' }, 'Grupo'), selG), selTodos && h('div', { class: 'fila' }, h('label', { for: 'i_pp' }, 'Periodo'), selTodos), selF && h('div', { class: 'fila' }, h('label', { for: 'i_f' }, 'Formato'), selF)),
+    h('div', { class: 'hojas' }, pagina(n, 'lista flujo' + (esAl ? ' land ancho' : ''), enc(n, inf.titulo, inf.sub),
+      inf.graf?.length ? h('div', { class: 'grafs' }, inf.graf) : null,
+      tabla(inf.cols, inf.rows.map((r) => r.map((v) => celdaTxt(inf, v))), 'No hay datos para este informe.'), esAl && inf.rows.length > 40 ? h('p', { class: 'ayuda no-print' }, 'Tabla grande: para trabajarla conviene descargarla en Excel.') : null, pie())));
 }
